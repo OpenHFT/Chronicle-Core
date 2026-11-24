@@ -101,12 +101,18 @@ public final class IOTools {
     // File operations
 
     /**
-     * Attempts to delete a directory with its files. If the directory or any
-     * subdirectories contain directories themselves, the method will stop at the
-     * first layer of directories and will not delete them.
+     * Attempts to delete a directory, its files, and its immediate subdirectories
+     * with their files. This is {@code deleteDirWithFiles(dir, 1)}: "shallow" limits
+     * the depth to one level of subdirectories; it does not keep them.
+     * <p>
+     * If an immediate subdirectory itself contains a directory, an {@link AssertionError}
+     * is thrown (regardless of whether assertions are enabled). Subdirectories processed
+     * before that point, in {@link java.io.File#listFiles()} order, may already have been
+     * deleted; files directly in the directory are kept, as they are deleted last.
      *
      * @param directory The directory to be deleted
      * @return true if deletion is successful, false otherwise
+     * @throws AssertionError     if an immediate subdirectory contains a directory
      * @throws IORuntimeException if an I/O error occurs
      */
     public static boolean shallowDeleteDirWithFiles(@NotNull String directory) throws IORuntimeException {
@@ -114,12 +120,18 @@ public final class IOTools {
     }
 
     /**
-     * Attempts to delete a directory with its files. If the directory or any
-     * subdirectories contain directories themselves, the method will stop at the
-     * first layer of directories and will not delete them.
+     * Attempts to delete a directory, its files, and its immediate subdirectories
+     * with their files. This is {@code deleteDirWithFiles(dir, 1)}: "shallow" limits
+     * the depth to one level of subdirectories; it does not keep them.
+     * <p>
+     * If an immediate subdirectory itself contains a directory, an {@link AssertionError}
+     * is thrown (regardless of whether assertions are enabled). Subdirectories processed
+     * before that point, in {@link java.io.File#listFiles()} order, may already have been
+     * deleted; files directly in the directory are kept, as they are deleted last.
      *
      * @param dir The directory to be deleted
      * @return true if deletion is successful, false otherwise
+     * @throws AssertionError     if an immediate subdirectory contains a directory
      * @throws IORuntimeException if an I/O error occurs
      */
     public static boolean shallowDeleteDirWithFiles(@NotNull File dir) throws IORuntimeException {
