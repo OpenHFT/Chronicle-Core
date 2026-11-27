@@ -83,7 +83,17 @@ public final class Maths {
         return tens(digits);
     }
 
+    /**
+     * Returns the decimal scale selected by the nearest tenth of the fractional precision.
+     * Tenths 0-2, 3-5, 6, 7-8, 9 and 10 multiply the integral power of ten by
+     * 1, 2, 4, 5, 8 and 10 respectively.
+     *
+     * @throws IllegalArgumentException if the precision is negative, non-finite or
+     *                                  selects a scale exceeding the positive long range
+     */
     public static long roundingFactor(double digits) {
+        if (!(digits >= 0 && digits < 19))
+            throw new IllegalArgumentException("digits=" + digits);
         int iDigits = (int) digits;
         long ten = tens(iDigits);
 
@@ -104,6 +114,8 @@ public final class Maths {
             case 9:
                 return 8 * ten;
             default:
+                if (ten > Long.MAX_VALUE / 10)
+                    throw new IllegalArgumentException("Unrepresentable rounding factor for digits=" + digits);
                 return 10 * ten;
         }
     }
