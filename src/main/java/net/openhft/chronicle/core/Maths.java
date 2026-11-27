@@ -235,7 +235,7 @@ public final class Maths {
      */
     public static double round2up(double d) {
         if (d < 0)
-            return -round2(-d);
+            return -round2up(-d);
         final double factor = 1e2;
         if (!(d <= WHOLE_NUMBER / factor)) // to handle NaN
             return d;
@@ -272,7 +272,7 @@ public final class Maths {
      */
     public static double round3up(double d) {
         if (d < 0)
-            return -round3(-d);
+            return -round3up(-d);
         final double factor = 1e3;
         if (!(d <= WHOLE_NUMBER / factor)) // to handle NaN
             return d;
@@ -309,7 +309,7 @@ public final class Maths {
      */
     public static double round4up(double d) {
         if (d < 0)
-            return -round4(-d);
+            return -round4up(-d);
         final double factor = 1e4;
         if (!(d <= WHOLE_NUMBER / factor)) // to handle NaN
             return d;
@@ -346,7 +346,7 @@ public final class Maths {
      */
     public static double round5up(double d) {
         if (d < 0)
-            return -round5(-d);
+            return -round5up(-d);
         final double factor = 1e5;
         if (!(d <= WHOLE_NUMBER / factor)) // to handle NaN
             return d;
@@ -384,7 +384,7 @@ public final class Maths {
      */
     public static double round6up(double d) {
         if (d < 0)
-            return -round6(-d);
+            return -round6up(-d);
         final double factor = 1e6;
         if (!(d <= WHOLE_NUMBER / factor)) // to handle NaN
             return d;
@@ -421,7 +421,7 @@ public final class Maths {
      */
     public static double round7up(double d) {
         if (d < 0)
-            return -round7(-d);
+            return -round7up(-d);
         final double factor = 1e7;
         if (!(d <= WHOLE_NUMBER / factor)) // to handle NaN
             return d;
@@ -458,7 +458,7 @@ public final class Maths {
      */
     public static double round8up(double d) {
         if (d < 0)
-            return -round8(-d);
+            return -round8up(-d);
         final double factor = 1e8;
         if (!(d <= WHOLE_NUMBER / factor)) // to handle NaN
             return d;
