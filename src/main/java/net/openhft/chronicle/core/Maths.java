@@ -69,7 +69,7 @@ public final class Maths {
         if (d < 0)
             return -roundNup(-d, digits);
         final long factor = roundingFactor(digits);
-        if (d >= WHOLE_NUMBER / factor)
+        if (!(d < WHOLE_NUMBER / factor))
             return d;
         final double df = d * factor;
         long ldf = (long) df;
@@ -130,6 +130,8 @@ public final class Maths {
      */
     public static double ceilN(double d, int digits) {
         final long factor = roundingFactor(digits);
+        if (d == 0.0)
+            return d;
         double ulp = Math.ulp(d);
         double ulp2 = ulp * factor;
         return Math.abs(d) < (double) Long.MAX_VALUE / factor && ulp2 < 1
@@ -162,7 +164,7 @@ public final class Maths {
      */
     public static double roundN(double d, double digits) {
         final long factor = roundingFactor(digits);
-        return Math.abs(d) < (double) Long.MAX_VALUE / factor
+        return Math.abs(d) < WHOLE_NUMBER / factor
                 ? (double) (long) (d < 0 ? d * factor - 0.5 : d * factor + 0.5) / factor : d;
     }
 

@@ -15,4 +15,13 @@ class FractionalPrecisionEdgesTest {
         assertThrows(IllegalArgumentException.class, () -> Maths.roundingFactor(-0.25));
         assertThrows(IllegalArgumentException.class, () -> Maths.roundingFactor(Double.NaN));
     }
+
+    @Test
+    void roundingOverloadsAgreeForIntegralPrecision() {
+        double large = 90_071_992_547_409.95;
+        assertEquals(Maths.roundN(large, 2), Maths.roundN(large, 2.0));
+        assertEquals(Maths.roundN(-large, 2), Maths.roundN(-large, 2.0));
+        assertEquals(0L, Double.doubleToRawLongBits(Maths.ceilN(0.0, 2)));
+        assertTrue(Double.isNaN(Maths.roundNup(Double.NaN, 2)));
+    }
 }
