@@ -75,5 +75,6 @@ Supports 0 to 18 decimal places.
 * `fives(int decimalPlaces)`: Returns 5 raised to the power of `decimalPlaces`.
 Used internally for rounding.
 * `digits(long num)`: Calculates the number of decimal digits in a `long` value.
-* `divideRoundUp(long dividend, long divisor)`: Divides `dividend` by `divisor`, rounding the result up towards positive infinity if the division is not integral (e.g., `divideRoundUp(11, 5) == 3`).
+* `divideRoundUp(long dividend, long divisor)`: Divides `dividend` by `divisor`, rounding the magnitude of the result up (away from zero) if the division is not integral (e.g., `divideRoundUp(11, 5) == 3`, `divideRoundUp(-11, 5) == -3`; unlike `Math.ceilDiv`, which gives `-2`).
+Throws an `ArithmeticException` if `divisor` is zero.
 * `same(double a, double b)` / `same(float a, float b)`: Compares two floating-point numbers for equality, treating NaNs as equal to each other.

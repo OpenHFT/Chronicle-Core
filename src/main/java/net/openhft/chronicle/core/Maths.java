@@ -818,15 +818,22 @@ public final class Maths {
     }
 
     /**
-     * Divide {@code dividend} by divisor, if division is not integral the result is rounded up.
+     * Divide {@code dividend} by divisor; if the division is not integral the magnitude of the result is
+     * rounded up, i.e. the result is rounded away from zero. This differs from {@code Math.ceilDiv}
+     * (rounding towards positive infinity) for negative results.
      * Examples: {@code divideRoundUp(10, 5) == 2}, {@code divideRoundUp(11, 5) == 3},
      * {@code divideRoundUp(-10, 5) == -2}, {@code divideRoundUp(-11, 5) == -3}.
+     * The result is correct for all inputs, including {@code Long.MIN_VALUE} and values near
+     * {@code Long.MAX_VALUE}, except {@code divideRoundUp(Long.MIN_VALUE, -1)}, which overflows to
+     * {@code Long.MIN_VALUE} as {@code Long.MIN_VALUE / -1} does.
      * @throws ArithmeticException if divisor is zero.
-     * @return the rounded up quotient
+     * @return the quotient rounded away from zero
      */
     public static long divideRoundUp(long dividend, long divisor) {
-        int sign = (dividend > 0 ? 1 : -1) * (divisor > 0 ? 1 : -1);
-        return sign * (Math.abs(dividend) + Math.abs(divisor) - 1) / Math.abs(divisor); // NOSONAR
+        long quotient = dividend / divisor;
+        if (dividend % divisor != 0)
+            quotient += (dividend ^ divisor) < 0 ? -1 : 1;
+        return quotient;
     }
 
     /**
