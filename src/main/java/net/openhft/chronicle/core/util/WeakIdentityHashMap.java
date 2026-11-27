@@ -37,6 +37,11 @@ public class WeakIdentityHashMap<K, V> extends AbstractMap<K, V> {
     }
 
     @Override
+    public boolean containsKey(Object key) {
+        return getMap().containsKey(new WeakKey<>(key, null));
+    }
+
+    @Override
     public V get(Object key) {
         return getMap().get(new WeakKey<>(key, null));
     }
@@ -60,17 +65,25 @@ public class WeakIdentityHashMap<K, V> extends AbstractMap<K, V> {
             public Iterator<K> iterator() {
                 return new Iterator<K>() {
                     private K next;
+                    private WeakKey<K> pending;
+                    private WeakKey<K> lastReturned;
                     final Iterator<WeakKey<K>> iterator = getMap().keySet().iterator();
 
                     @Override
                     public void remove() {
-                        iterator.remove();
+                        if (lastReturned == null)
+                            throw new IllegalStateException();
+                        getMap().remove(lastReturned);
+                        lastReturned = null;
                     }
 
                     @Override
                     public boolean hasNext() {
+                        if (next != null)
+                            return true;
                         while (iterator.hasNext()) {
-                            if ((next = iterator.next().get()) != null) {
+                            pending = iterator.next();
+                            if ((next = pending.get()) != null) {
                                 return true;
                             }
                         }
@@ -83,10 +96,22 @@ public class WeakIdentityHashMap<K, V> extends AbstractMap<K, V> {
                             throw new NoSuchElementException();
                         }
                         K ret = next;
+                        lastReturned = pending;
+                        pending = null;
                         next = null;
                         return ret;
                     }
                 };
+            }
+
+            @Override
+            public boolean contains(Object key) {
+                return containsKey(key);
+            }
+
+            @Override
+            public boolean remove(Object key) {
+                return WeakIdentityHashMap.this.remove(key) != null;
             }
 
             @Override
@@ -132,7 +157,7 @@ public class WeakIdentityHashMap<K, V> extends AbstractMap<K, V> {
 
                             @Override
                             public V setValue(V value) {
-                                return null;
+                                return entry.setValue(value);
                             }
                         };
                     }
