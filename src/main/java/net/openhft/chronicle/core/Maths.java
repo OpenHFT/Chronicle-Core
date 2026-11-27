@@ -156,30 +156,42 @@ public final class Maths {
 
     /**
      * Rounds up the given value to the nearest higher number with specified decimal places.
+     * Values within about 5e-9 of a step are treated as being on that step.
      *
      * @param d      the value to ceil
-     * @param digits number of decimal places
-     * @return the ceiled value
+     * @param digits number of decimal places, from 0 to 18; a fractional part selects a step as in {@link #roundingFactor(double)}
+     * @return the ceiled value, or {@code d} if it is too large to round at this precision
+     * @throws IllegalArgumentException if {@code digits} is outside that range
      */
     public static double ceilN(double d, double digits) {
-        final long factor = roundingFactor(digits + 8);
-        final long factor2 = roundingFactor(digits);
-        return Math.abs(d) < WHOLE_NUMBER / factor
-                ? Math.ceil(Math.round(d * factor) / 1e8) / factor2 : d;
+        final long factor = roundingFactor(digits);
+        // factor * 1e8 is exact or correctly rounded, the same value the former roundingFactor(digits + 8) gave
+        final double factor8 = factor * 1e8;
+        if (Math.abs(d) < WHOLE_NUMBER / factor8)
+            return Math.ceil(Math.round(d * factor8) / 1e8) / factor;
+        final double ulp = Math.ulp(d);
+        return Math.abs(d) < (double) Long.MAX_VALUE / factor && ulp * factor < 1
+                ? Math.ceil((d - ulp) * factor) / factor : d;
     }
 
     /**
      * Rounds down the given value to the nearest lower number with specified decimal places.
+     * Values within about 5e-9 of a step are treated as being on that step.
      *
      * @param d      the value to floor
-     * @param digits number of decimal places
-     * @return the floored value
+     * @param digits number of decimal places, from 0 to 18; a fractional part selects a step as in {@link #roundingFactor(double)}
+     * @return the floored value, or {@code d} if it is too large to round at this precision
+     * @throws IllegalArgumentException if {@code digits} is outside that range
      */
     public static double floorN(double d, double digits) {
-        final long factor = roundingFactor(digits + 8);
-        final long factor2 = roundingFactor(digits);
-        return Math.abs(d) < WHOLE_NUMBER / factor
-                ? Math.floor(Math.round(d * factor) / 1e8) / factor2 : d;
+        final long factor = roundingFactor(digits);
+        // factor * 1e8 is exact or correctly rounded, the same value the former roundingFactor(digits + 8) gave
+        final double factor8 = factor * 1e8;
+        if (Math.abs(d) < WHOLE_NUMBER / factor8)
+            return Math.floor(Math.round(d * factor8) / 1e8) / factor;
+        final double ulp = Math.ulp(d);
+        return Math.abs(d) < (double) Long.MAX_VALUE / factor && ulp * factor < 1
+                ? Math.floor((d + ulp) * factor) / factor : d;
     }
 
     /**
