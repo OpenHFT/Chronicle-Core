@@ -170,6 +170,30 @@ class MathsTest extends CoreTestCommon {
     }
 
     @Test
+    void digitsLimits() {
+        assertEquals(5, Maths.digits(12345));
+        assertEquals(19, Maths.digits(Long.MAX_VALUE));
+        // documented: any negative number reports 1, the sign is not handled
+        assertEquals(1, Maths.digits(-1));
+        assertEquals(1, Maths.digits(-10));
+        assertEquals(1, Maths.digits(-12345));
+        assertEquals(1, Maths.digits(Long.MIN_VALUE));
+    }
+
+    @Test
+    void nextPower2SaturatesPastLargestPowerOfTwo() {
+        assertEquals(1 << 30, Maths.nextPower2(1 << 30, 1));
+        // documented: no int power of two >= n exists, so 2^30 (< n) is returned
+        assertEquals(1 << 30, Maths.nextPower2((1 << 30) + 1, 1));
+        assertEquals(1 << 30, Maths.nextPower2(Integer.MAX_VALUE, 1));
+
+        assertEquals(1L << 62, Maths.nextPower2(1L << 62, 1L));
+        // documented: no long power of two >= n exists, so 2^62 (< n) is returned
+        assertEquals(1L << 62, Maths.nextPower2((1L << 62) + 1, 1L));
+        assertEquals(1L << 62, Maths.nextPower2(Long.MAX_VALUE, 1L));
+    }
+
+    @Test
     void roundN() {
         assertEquals(1.5, Maths.roundN(1 + 0.25, 0.3f), 0.0);
         assertEquals(1, Maths.roundN(1 + 0.4999999, 0), 0.0);

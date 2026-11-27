@@ -472,10 +472,14 @@ public final class Maths {
 
     /**
      * Returns the next power of two greater than or equal to the given number, with a specified minimum.
+     * <p>
+     * The result saturates at 2<sup>30</sup>, the largest power of two that fits in an {@code int}.
+     * If {@code n} is greater than 2<sup>30</sup>, 2<sup>30</sup> is returned, which is then less than {@code n};
+     * no exception is thrown.
      *
      * @param n   the number to find the next power of two for
      * @param min the minimum power of two to return if n is less than min
-     * @return the next power of two greater than or equal to n, but at least min
+     * @return the next power of two greater than or equal to n, but at least min, capped at 2<sup>30</sup>
      * @throws IllegalArgumentException if the provided {@code min} value is not a positive power of two
      */
     public static int nextPower2(int n, int min) throws IllegalArgumentException {
@@ -504,10 +508,14 @@ public final class Maths {
 
     /**
      * Returns the next power of two greater than or equal to the given number, with a specified minimum.
+     * <p>
+     * The result saturates at 2<sup>62</sup>, the largest power of two that fits in a {@code long}.
+     * If {@code n} is greater than 2<sup>62</sup>, 2<sup>62</sup> is returned, which is then less than {@code n};
+     * no exception is thrown.
      *
      * @param n   the number to find the next power of two for
      * @param min the minimum power of two to return if n is less than min
-     * @return the next power of two greater than or equal to n, but at least min
+     * @return the next power of two greater than or equal to n, but at least min, capped at 2<sup>62</sup>
      * @throws IllegalArgumentException if the provided {@code min} value is not a positive power of two
      */
     public static long nextPower2(long n, long min) throws IllegalArgumentException {
@@ -808,10 +816,13 @@ public final class Maths {
     }
 
     /**
-     * Returns the number of digits in the given number.
+     * Returns the number of decimal digits in the given non-negative number.
+     * Zero has one digit.
+     * <p>
+     * The sign is not handled: for any negative number, including {@link Long#MIN_VALUE}, the result is 1.
      *
-     * @param num the number to count the digits of
-     * @return the number of digits in the given number
+     * @param num the non-negative number to count the digits of
+     * @return the number of decimal digits in {@code num}, or 1 if {@code num} is negative
      */
     public static int digits(long num) {
         int index = Arrays.binarySearch(TENS, num);
