@@ -392,6 +392,14 @@ public final class StringUtils {
         }
     }
 
+    /**
+     * Decodes Latin-1 bytes. On a runtime with compact one-byte String storage this method
+     * can retain the supplied array as the String's backing storage. Treat the array as
+     * immutable after this call. Pass a copy if its previous owner needs to modify it.
+     *
+     * @param bytes Latin-1 content
+     * @return the decoded string
+     */
     @Java9
     @NotNull
     public static String newStringFromBytes(byte @NotNull [] bytes) {

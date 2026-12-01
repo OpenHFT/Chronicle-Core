@@ -17,6 +17,21 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 class StringUtilsTest extends CoreTestCommon {
 
     @Test
+    void latin1StringUsesTheSuppliedBytesOnCompactRuntimes() {
+        byte[] bytes = {65, (byte) 0xe9};
+        String value = StringUtils.newStringFromBytes(bytes);
+        assertEquals("A\u00e9", value);
+        Object backing = Jvm.getValue(value, "value");
+        Object latin1Backing = Jvm.getValue("A", "value");
+        if (Jvm.isJava9Plus() && Jvm.maxDirectMemory() > 0
+                && latin1Backing instanceof byte[] && ((byte[]) latin1Backing).length == 1) {
+            assertSame(bytes, backing);
+        } else {
+            assertNotSame(bytes, backing);
+        }
+    }
+
+    @Test
     void testIsEqualWithStringBuilderAndCharSequence() {
         StringBuilder sb = new StringBuilder("test");
         CharSequence cs = "test";
