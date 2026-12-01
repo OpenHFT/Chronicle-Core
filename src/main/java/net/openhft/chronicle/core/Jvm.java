@@ -1040,49 +1040,53 @@ public final class Jvm {
         return Integer.getInteger(systemPropertyKey, defVal);
     }
 
+    private static void warnUnparseable(final String systemPropertyKey, final String value, final String type, final Object defaultValue) {
+        // WARN is still null while Jvm's own static fields are initialised
+        final ExceptionHandler warn = WARN == null ? DEFAULT_WARN_EXCEPTION_HANDLER : WARN;
+        warn.on(Jvm.class, "Unable to parse the property " + systemPropertyKey + "=" + value + " as " + type + ", using " + defaultValue);
+    }
+
     /**
-     * Returns if a System Property with the provided {@code systemPropertyKey}
-     * either exists, is set to "yes" or is set to "true".
-     * <p>
-     * This provides a more permissive boolean System systemPropertyKey flag where
-     * {@code -Dflag} {@code -Dflag=true} {@code -Dflag=yes} are all accepted.
+     * Returns the boolean value of the System Property {@code systemPropertyKey}, or {@code false} if it is not set.
+     * See {@link #getBoolean(String, boolean)} for the accepted values.
      * <p>
      * Guarantees that Jvm class is initialized before property is read.
      *
      * @param systemPropertyKey name to lookup
-     * @return if a System Property with the provided {@code systemPropertyKey}
-     * either exists, is set to "yes" or is set to "true"
+     * @return the value of the property, or {@code false} if it is not set or not recognised
      */
     public static boolean getBoolean(final String systemPropertyKey) {
         return getBoolean(systemPropertyKey, false);
     }
 
     /**
-     * Returns if a System Property with the provided {@code systemPropertyKey}
-     * either exists, is set to "yes" or is set to "true" or, if it does not exist,
-     * returns the provided {@code defaultValue}.
+     * Returns the boolean value of the System Property {@code systemPropertyKey}, or {@code defaultValue} if it is
+     * not set.
      * <p>
-     * This provides a more permissive boolean System systemPropertyKey flag where
-     * {@code -Dflag} {@code -Dflag=true} {@code -Dflag=yes} are all accepted.
+     * Ignoring case and surrounding whitespace, an empty value, {@code true}, {@code yes}, {@code t}, {@code y},
+     * {@code on} and {@code 1} mean {@code true}; {@code false}, {@code no}, {@code f}, {@code n}, {@code off} and
+     * {@code 0} mean {@code false}. Any other value is logged as a warning and {@code defaultValue} is returned, so
+     * a value means the same whatever the default is.
      * <p>
      * Guarantees that Jvm class is initialized before property is read.
      *
      * @param systemPropertyKey name to lookup
-     * @param defaultValue      value to be used if unknown
-     * @return if a System Property with the provided {@code systemPropertyKey}
-     * either exists, is set to "yes" or is set to "true" or, if it does not exist,
-     * returns the provided {@code defaultValue}.
+     * @param defaultValue      value to be used if the property is not set or not recognised
+     * @return the value of the property as described above, or {@code defaultValue}
      */
     public static boolean getBoolean(final String systemPropertyKey, final boolean defaultValue) {
         final String value = Jvm.getProperty(systemPropertyKey);
         if (value == null)
             return defaultValue;
-        if (value.isEmpty())
-            return true;
         final String trim = value.trim();
-        return defaultValue
-                ? !ObjectUtils.isFalse(trim)
-                : ObjectUtils.isTrue(trim);
+        if (trim.isEmpty())
+            return true;
+        if (ObjectUtils.isTrue(trim) || "1".equals(trim) || "on".equalsIgnoreCase(trim))
+            return true;
+        if (ObjectUtils.isFalse(trim) || "0".equals(trim) || "off".equalsIgnoreCase(trim))
+            return false;
+        warnUnparseable(systemPropertyKey, value, "a boolean", defaultValue);
+        return defaultValue;
     }
 
     /**

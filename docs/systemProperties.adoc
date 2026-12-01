@@ -2,8 +2,9 @@
 
 This section provides an overview of the key system properties that can be configured to modify the behavior of the application.
 
-NOTE: All boolean properties listed in the table are read using `Jvm.getBoolean(java.lang.String)` method.
-A property is considered enabled if it is set using `-Dflag`, `-Dflag=true`, or `-Dflag=yes`.
+For flags read by `Jvm.getBoolean`, a bare property, an empty value, `true`, `yes`, `t`, `y`, `on` or `1` enables the flag. Use `false`, `no`, `f`, `n`, `off` or `0` to disable it. Both overloads ignore case and surrounding whitespace. An absent property uses the caller's default. An unknown value warns and uses that default.
+
+The early architecture override `jvm.isarm` is read by `Bootstrap` before `Jvm` initialises. Use `true` or `false` for this override.
 
 .System properties
 [cols="2a,1,3a,2",options="header"]

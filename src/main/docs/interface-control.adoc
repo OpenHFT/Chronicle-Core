@@ -11,7 +11,7 @@ back to the owning functional requirement.
 | API | Signature / Payload | Notes | Req
 | `OS#getProcessId()` | `int getProcessId()` | Returns current JVM PID; throws `IORuntimeException` if unavailable. | CORE-FN-001
 | `OS#map` / `OS#unmap` | `long map(FileChannel fc, MapMode mode, long start, long size)` | Maps the region and returns native address; `unmap(long address, long size)` must be invoked to release. | CORE-FN-006-008
-| `Jvm#getBoolean(String key, boolean default)` | Enhanced parser supporting `true|false|1|0|yes|no` (case-insensitive). | CORE-FN-013
+| `Jvm#getBoolean(String key, boolean default)` | An empty value, true, yes, t, y, on or 1 enables the flag. False, no, f, n, off or 0 disables it. Ignore surrounding whitespace and case. Warn and return the default for an unknown value. | CORE-FN-013
 | `ChronicleInit` hooks | `-Dchronicle.init.runnable=<fqcn>` | Class must implement `Runnable` with a zero-arg constructor. | CORE-FN-015
 | `ChronicleInit#postInit` | `-Dchronicle.postinit.runnable=<fqcn>` | Invoked after `Jvm` static initialisation. | CORE-FN-016
 | `AbstractCloseable` | `protected abstract void performClose()` | Subclasses override to release resources; `close()` handles idempotence and diagnostics. | CORE-FN-030-033

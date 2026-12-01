@@ -31,12 +31,41 @@ class JvmUtilitiesTest extends CoreTestCommon {
 
         System.setProperty(FLAG_PROPERTY, "");
         assertTrue(Jvm.getBoolean(FLAG_PROPERTY));
+        assertTrue(Jvm.getBoolean(FLAG_PROPERTY, false));
+        assertTrue(Jvm.getBoolean(FLAG_PROPERTY, true));
+
+        System.setProperty(FLAG_PROPERTY, "   ");
+        assertTrue(Jvm.getBoolean(FLAG_PROPERTY));
+        assertTrue(Jvm.getBoolean(FLAG_PROPERTY, false));
+        assertTrue(Jvm.getBoolean(FLAG_PROPERTY, true));
 
         System.setProperty(FLAG_PROPERTY, "true");
         assertTrue(Jvm.getBoolean(FLAG_PROPERTY));
 
         System.setProperty(FLAG_PROPERTY, "false");
         assertFalse(Jvm.getBoolean(FLAG_PROPERTY, true));
+    }
+
+    @Test
+    void getBooleanReadsNumericAndOnOffValuesTheSameForEitherDefault() {
+        for (String on : new String[]{"1", "on", "ON", " on ", "true", "yes", "Y", "t"}) {
+            System.setProperty(FLAG_PROPERTY, on);
+            assertTrue(Jvm.getBoolean(FLAG_PROPERTY, false), on);
+            assertTrue(Jvm.getBoolean(FLAG_PROPERTY, true), on);
+        }
+        for (String off : new String[]{"0", "off", "Off", "false", "no", "N", "f"}) {
+            System.setProperty(FLAG_PROPERTY, off);
+            assertFalse(Jvm.getBoolean(FLAG_PROPERTY, false), off);
+            assertFalse(Jvm.getBoolean(FLAG_PROPERTY, true), off);
+        }
+    }
+
+    @Test
+    void getBooleanWarnsAndUsesTheDefaultForAnUnknownValue() {
+        expectException("Unable to parse the property " + FLAG_PROPERTY + "=fasle as a boolean");
+        System.setProperty(FLAG_PROPERTY, "fasle");
+        assertFalse(Jvm.getBoolean(FLAG_PROPERTY, false));
+        assertTrue(Jvm.getBoolean(FLAG_PROPERTY, true));
     }
 
     // parseSize and getSize are covered by JvmParseSizeTest

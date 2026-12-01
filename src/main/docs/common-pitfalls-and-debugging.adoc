@@ -80,7 +80,8 @@ Consider using boundary condition tests.
 * **Solution**: Set system properties via the command line (`-Dproperty=value`) or use the `ChronicleInit` mechanism (`chronicle.init.runnable`) to programmatically set properties before Chronicle's static initializers run.
 * **Boolean Property Interpretation**:
 * **Pitfall**: Misunderstanding how `Jvm.getBoolean(String)` works.
-It typically interprets the absence of a property as `false` (or the specified default), and the presence of the property (e.g., `-Dmy.flag`) or values like "true" or "yes" as `true`.
+It interprets the absence of a property as `false` (or the specified default), the presence of the property (e.g., `-Dmy.flag`) or values like "true", "yes", "on" or "1" as `true`, and "false", "no", "off" or "0" as `false`.
+Any other value is logged as a warning and the default is used.
 * **Debugging**: Log the actual property values at startup using `Jvm.getProperty()` to verify.
 
 == Serialization and Data Integrity

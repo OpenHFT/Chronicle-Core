@@ -14,7 +14,7 @@ observable data. Identifiers follow the Nine-Box taxonomy using `CORE-DATA-nnn`.
 | CORE-DATA-004 | Histogram snapshots produced by `net.openhft.chronicle.core.util.Histogram` shall emit a CSV tuple of `{bucketLowerBound, bucketUpperBound, count}` with bounds expressed in nanoseconds. | `Histogram`
 | CORE-DATA-005 | Resource-tracing diagnostics (e.g. leak stack traces) shall include the reference owner label (`ReferenceOwner#name`) and monotonic timestamp in microseconds. | `AbstractReferenceCounted`
 | CORE-DATA-006 | All exception-handler telemetry (`Slf4jExceptionHandler`, `ThreadLocalisedExceptionHandler`) shall carry the originating class name and optional message string, encoded as plain text without ANSI control characters. | `onoes`
-| CORE-DATA-007 | Configuration toggles consumed via `Jvm.getBoolean` shall accept `true|false|yes|no|1|0` (case-insensitive) and surface the canonicalised value through `System.getProperty`. | `Jvm`
+| CORE-DATA-007 | Both `Jvm.getBoolean` overloads trim the value and ignore case. Empty, true, yes, t, y, on and 1 enable a flag. False, no, f, n, off and 0 disable it. An unknown value warns and returns the caller's default. The original text remains available through `System.getProperty`. | `Jvm`
 | CORE-DATA-008 | CPU/OS identity strings (`OS.getHostName`, `OS.getArch`) shall return printable ASCII; platform-specific unicode characters must be escaped with `\uXXXX`. | `OS`
 |===
 

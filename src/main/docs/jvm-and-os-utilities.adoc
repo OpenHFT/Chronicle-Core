@@ -35,7 +35,7 @@ Values from this file are loaded unless already set via `-D` command-line argume
 The file to load can be overridden with `-Dsystem.properties=my.file`.
 * **Typed Getters**: Provides type-safe getters like:
 ** `Jvm.getProperty(String key)` / `Jvm.getProperty(String key, String defaultValue)`
-** `Jvm.getBoolean(String key)` / `Jvm.getBoolean(String key, boolean defaultValue)` (interprets "true", "yes", or empty as true)
+** `Jvm.getBoolean(String key)` / `Jvm.getBoolean(String key, boolean defaultValue)`: Ignoring case and surrounding whitespace, an empty value, `true`, `yes`, `t`, `y`, `on` and `1` mean `true`; `false`, `no`, `f`, `n`, `off` and `0` mean `false`; any other value logs a warning and returns the default.
 ** `Jvm.getLong(String key, Long defaultValue)`
 ** `Jvm.getInteger(String key, Integer defaultValue)`
 ** `Jvm.getDouble(String key, double defaultValue)`
