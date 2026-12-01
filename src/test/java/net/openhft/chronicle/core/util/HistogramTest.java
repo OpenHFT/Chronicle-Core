@@ -14,6 +14,25 @@ import static org.junit.jupiter.api.Assertions.*;
 class HistogramTest extends CoreTestCommon {
 
     @Test
+    void mergingDifferentRecordedRangesLeavesBothHistogramsIntact() {
+        Histogram larger = new Histogram(16, 2);
+        larger.init(2, 2, 0, 0, larger.floor());
+        larger.sample(144);
+        Histogram smaller = new Histogram(2, 2);
+        assertThrows(IllegalArgumentException.class, () -> smaller.add(larger));
+        assertEquals(0L, smaller.totalCount());
+        assertEquals(144.0, larger.max());
+    }
+
+    @Test
+    void equalityIncludesPreviouslyRetainedBuckets() {
+        Histogram larger = new Histogram(16, 2);
+        larger.init(2, 2, 0, 0, larger.floor());
+        larger.sample(144);
+        assertNotEquals(larger, new Histogram(2, 2));
+    }
+
+    @Test
     void defaultConstructorInitializesProperly() {
         Histogram histogram = new Histogram();
         assertNotNull(histogram);
