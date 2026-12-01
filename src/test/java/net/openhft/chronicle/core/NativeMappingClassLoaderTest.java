@@ -23,20 +23,21 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class NativeMappingClassLoaderTest extends CoreTestCommon {
     @Test
     void ordinaryMappingAndUnmappingStillWork() throws Exception {
-        runChild("ordinary");
+        runChild("ordinary", null);
+        runChild("ordinary", "false");
     }
 
     @Test
     void firstMappingWorksWithoutContextClassLoader() throws Exception {
-        runChild("map");
+        runChild("map", "true");
     }
 
     @Test
     void firstUnmapWorksWithoutContextClassLoader() throws Exception {
-        runChild("unmap");
+        runChild("unmap", "true");
     }
 
-    private void runChild(String phase) throws Exception {
+    private void runChild(String phase, String property) throws Exception {
         Path directory = Files.createTempDirectory("native-mapping-loader-");
         Path data = directory.resolve("mapped.dat");
         Path log = directory.resolve("child.log");
@@ -47,8 +48,11 @@ class NativeMappingClassLoaderTest extends CoreTestCommon {
             for (String argument : ManagementFactory.getRuntimeMXBean().getInputArguments())
                 if (argument.startsWith("--add-opens") || argument.startsWith("--add-exports"))
                     command.add(argument);
+            if (property != null)
+                command.add("-Dchronicle.core.useCoreMappingLoader=" + property);
             Collections.addAll(command, "-ea", "-Dchronicle.analytics.disable=true", "-cp",
-                    System.getProperty("java.class.path"), Child.class.getName(), phase, data.toString());
+                    System.getProperty("java.class.path"), Child.class.getName(), phase, data.toString(),
+                    property == null ? "unset" : property);
             child = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log.toFile()).start();
             boolean exited = child.waitFor(30, TimeUnit.SECONDS);
             if (!exited) {
@@ -76,8 +80,19 @@ class NativeMappingClassLoaderTest extends CoreTestCommon {
 
     public static class Child {
         public static void main(String[] args) throws Exception {
+            if ("unset".equals(args[2]))
+                System.clearProperty("chronicle.core.useCoreMappingLoader");
             Thread thread = Thread.currentThread();
             ClassLoader original = thread.getContextClassLoader();
+            List<String> delegated = new ArrayList<>();
+            if ("ordinary".equals(args[0]))
+                thread.setContextClassLoader(new ClassLoader(original) {
+                    @Override
+                    protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+                        delegated.add(name);
+                        return super.loadClass(name, resolve);
+                    }
+                });
             try (RandomAccessFile file = new RandomAccessFile(args[1], "rw")) {
                 if ("map".equals(args[0]))
                     thread.setContextClassLoader(null);
@@ -93,6 +108,9 @@ class NativeMappingClassLoaderTest extends CoreTestCommon {
                 } finally {
                     OS.unmap(address, size);
                 }
+                if ("ordinary".equals(args[0]) && Jvm.isJava20Plus()
+                        && delegated.stream().noneMatch(name -> name.endsWith("FileDispatcherImpl")))
+                    throw new AssertionError("The default lookup bypassed the context class loader");
                 System.out.println("MAPPED AND UNMAPPED");
             } finally {
                 thread.setContextClassLoader(original);

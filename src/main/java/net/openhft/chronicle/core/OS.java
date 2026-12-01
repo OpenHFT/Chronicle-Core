@@ -44,6 +44,7 @@ public final class OS {
     public static final Exception TIME_LIMIT = new TimeLimitExceededException();
     public static final int SAFE_PAGE_SIZE = 64 << 10;
     static final String SUN_NIO_CH_FILE_DISPATCHER_IMPL = "sun.nio.ch.FileDispatcherImpl";
+    private static final boolean USE_CORE_MAPPING_LOADER = Jvm.getBoolean("chronicle.core.useCoreMappingLoader");
     static final ClassLocal<MethodHandle> MAP0_MH = ClassLocal.withInitial(c -> {
         try {
             Method map0;
@@ -90,8 +91,9 @@ public final class OS {
 
     private static Class<?> findClass(String name) {
         try {
-            // JDK cleaner threads can have no context loader; native dispatchers belong to the JDK.
-            return Class.forName(name, false, OS.class.getClassLoader());
+            if (USE_CORE_MAPPING_LOADER)
+                return Class.forName(name, false, OS.class.getClassLoader());
+            return Thread.currentThread().getContextClassLoader().loadClass(name);
         } catch (ClassNotFoundException e) {
             throw new IllegalStateException("Not found: " + name, e);
         }
