@@ -25,6 +25,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.security.SecureRandom;
+import java.util.Locale;
 import java.util.Scanner;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -216,7 +217,8 @@ public final class OS {
     }
 
     /**
-     * Returns the host name of the current machine.
+     * Returns the host name of the current machine. On Windows, a nonempty
+     * {@code COMPUTERNAME} is converted to lower case using the root locale.
      *
      * @return the host name
      */
@@ -763,7 +765,7 @@ public final class OS {
             if (isWindows()) {
                 String computerName = System.getenv().get("COMPUTERNAME");
                 if (isSet(computerName))
-                    return computerName.toLowerCase();
+                    return computerName.toLowerCase(Locale.ROOT);
             }
             try {
                 return InetAddress.getLocalHost().getHostName();
