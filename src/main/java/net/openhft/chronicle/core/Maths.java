@@ -22,6 +22,8 @@ public final class Maths {
      * Numbers larger than this are whole numbers due to representation error.
      */
     private static final double WHOLE_NUMBER = 1L << 52;
+    // Largest spacing between doubles, measured in rounding steps, for the fractional overloads.
+    private static final double MAX_ULP_IN_ROUNDING_STEPS = 0.001;
     private static final int M0 = 0x5bc80bad;
     private static final int M1 = 0xea7585d7;
     private static final long[] TENS = new long[19];
@@ -171,8 +173,8 @@ public final class Maths {
     /**
      * Rounds up the given value to the nearest higher number with specified decimal places.
      * At small magnitudes the initial rounding uses eight additional decimal places.
-     * At larger magnitudes this uses the integral overload's one-ulp adjustment while
-     * adjacent doubles are less than a step apart.
+     * At larger magnitudes this allows one ulp of adjustment. When an ulp reaches
+     * one thousandth of the selected rounding step, this method returns the input.
      *
      * @param d      the value to ceil
      * @param digits number of decimal places, from 0 to 18; a fractional part selects a step as in {@link #roundingFactor(double)}
@@ -186,15 +188,15 @@ public final class Maths {
         if (Math.abs(d) < WHOLE_NUMBER / factor8)
             return Math.ceil(Math.round(d * factor8) / 1e8) / factor;
         final double ulp = Math.ulp(d);
-        return Math.abs(d) < (double) Long.MAX_VALUE / factor && ulp * factor < 1
+        return Math.abs(d) < (double) Long.MAX_VALUE / factor && ulp * factor < MAX_ULP_IN_ROUNDING_STEPS
                 ? Math.ceil((d - ulp) * factor) / factor : d;
     }
 
     /**
      * Rounds down the given value to the nearest lower number with specified decimal places.
      * At small magnitudes the initial rounding uses eight additional decimal places.
-     * At larger magnitudes this uses the integral overload's one-ulp adjustment while
-     * adjacent doubles are less than a step apart.
+     * At larger magnitudes this allows one ulp of adjustment. When an ulp reaches
+     * one thousandth of the selected rounding step, this method returns the input.
      *
      * @param d      the value to floor
      * @param digits number of decimal places, from 0 to 18; a fractional part selects a step as in {@link #roundingFactor(double)}
@@ -208,7 +210,7 @@ public final class Maths {
         if (Math.abs(d) < WHOLE_NUMBER / factor8)
             return Math.floor(Math.round(d * factor8) / 1e8) / factor;
         final double ulp = Math.ulp(d);
-        return Math.abs(d) < (double) Long.MAX_VALUE / factor && ulp * factor < 1
+        return Math.abs(d) < (double) Long.MAX_VALUE / factor && ulp * factor < MAX_ULP_IN_ROUNDING_STEPS
                 ? Math.floor((d + ulp) * factor) / factor : d;
     }
 

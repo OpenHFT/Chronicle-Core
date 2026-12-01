@@ -44,10 +44,30 @@ class FractionalPrecisionEdgesTest {
     }
 
     @Test
-    void largeFractionalPrecisionUsesTheIntegralOverloadTolerance() {
+    void coarsePrecisionPreservesTheInputOnRepeatedRounding() {
         double input = 0x1.0000000000002p45;
         assertEquals(0.78125, Math.ulp(input) * 100);
-        assertEquals(Maths.ceilN(input, 2), Maths.ceilN(input, 2.0));
-        assertEquals(Maths.floorN(input, 2), Maths.floorN(input, 2.0));
+        for (double value : new double[]{input, -input}) {
+            assertEquals(value, Maths.ceilN(value, 2.0));
+            assertEquals(value, Maths.floorN(value, 2.0));
+            assertEquals(value, Maths.ceilN(Maths.ceilN(value, 2.0), 2.0));
+            assertEquals(value, Maths.floorN(Maths.floorN(value, 2.0), 2.0));
+        }
+    }
+
+    @Test
+    void spacingCutoffScalesWithTheRequestedStep() {
+        // These can both be rounded to hundredths. At 2.3 digits the step halves
+        // and the same input is too coarse, even though its magnitude is unchanged.
+        double value = (1L << 35) + 0.126;
+        for (double sign : new double[]{1, -1}) {
+            double input = sign * value;
+            assertTrue(Math.ulp(input) * 100 < 0.001);
+            assertEquals(sign * (sign > 0 ? 34359738368.13 : 34359738368.12), Maths.ceilN(input, 2.0));
+            assertEquals(sign * (sign > 0 ? 34359738368.12 : 34359738368.13), Maths.floorN(input, 2.0));
+            assertTrue(Math.ulp(input) * 200 >= 0.001);
+            assertEquals(input, Maths.ceilN(input, 2.3));
+            assertEquals(input, Maths.floorN(input, 2.3));
+        }
     }
 }

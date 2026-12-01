@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * {@link Maths#ceilN(double, double)} and {@link Maths#floorN(double, double)} must accept the same
- * digit range as the {@code int} overloads and must not return values unrounded.
+ * digit range as the {@code int} overloads. Coarse inputs keep their original representation.
  */
 class MathsCeilNFloorNDoubleDigitsTest extends CoreTestCommon {
 
@@ -54,8 +54,9 @@ class MathsCeilNFloorNDoubleDigitsTest extends CoreTestCommon {
         double d = 64.0915946999999;
         BigDecimal bd = BigDecimal.valueOf(d);
         for (int i = 0; i < 19; i++) {
-            assertEquals(bd.setScale(i, RoundingMode.CEILING).doubleValue(), Maths.ceilN(d, (double) i), 0.0, "ceilN i: " + i);
-            assertEquals(bd.setScale(i, RoundingMode.FLOOR).doubleValue(), Maths.floorN(d, (double) i), 0.0, "floorN i: " + i);
+            boolean coarse = Math.ulp(d) * Maths.roundingFactor(i) >= 0.001;
+            assertEquals(coarse ? d : bd.setScale(i, RoundingMode.CEILING).doubleValue(), Maths.ceilN(d, (double) i), 0.0, "ceilN i: " + i);
+            assertEquals(coarse ? d : bd.setScale(i, RoundingMode.FLOOR).doubleValue(), Maths.floorN(d, (double) i), 0.0, "floorN i: " + i);
         }
     }
 
