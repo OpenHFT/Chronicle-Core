@@ -8,6 +8,10 @@ import org.junit.jupiter.api.Test;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.io.StringWriter;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 
@@ -17,6 +21,36 @@ class MockerFacadeTest {
 
     interface Sample {
         void run(String value);
+    }
+
+    @Test
+    void loggingProxyEqualsItself() {
+        StringWriter log = new StringWriter();
+        Sample first = Mocker.logging(Sample.class, "", log);
+        Sample second = Mocker.logging(Sample.class, "", log);
+        assertTrue(first.equals(first));
+        assertFalse(first.equals(second));
+        assertFalse(first.equals(null));
+        Set<Sample> set = new HashSet<>();
+        Map<Sample, String> map = new HashMap<>();
+        set.add(first);
+        map.put(first, "logged");
+        assertTrue(set.contains(first));
+        assertFalse(set.contains(second));
+        assertEquals("logged", map.get(first));
+        assertNull(map.get(second));
+        assertEquals("", log.toString());
+    }
+
+    @Test
+    void loggingProxyUsesItsOwnHashCode() {
+        StringWriter log = new StringWriter();
+        Sample sample = Mocker.logging(Sample.class, "", log);
+        assertEquals(System.identityHashCode(sample), sample.hashCode());
+        assertNotNull(sample.toString());
+        assertEquals("", log.toString());
+        sample.run("sample");
+        assertTrue(log.toString().contains("sample"));
     }
 
     @Test

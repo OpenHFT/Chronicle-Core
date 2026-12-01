@@ -84,6 +84,10 @@ public abstract class AbstractInvocationHandler implements InvocationHandler {
 
     /**
      * Handles method invocations on proxy instances.
+     * When {@link #delegate()} returns a non-null backing delegate, {@link Object#equals(Object)}
+     * short-circuits reflexivity ({@code proxy == arg}) and forwards other comparisons to the delegate,
+     * and {@link Object#hashCode()} forwards to the delegate. Otherwise, the proxy uses reference identity
+     * for equality and hashing. The handler supplies the string representation.
      *
      * @param proxy  The proxy instance.
      * @param method The method being called.
@@ -95,6 +99,14 @@ public abstract class AbstractInvocationHandler implements InvocationHandler {
     public final Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
         Class<?> declaringClass = method.getDeclaringClass();
         if (declaringClass == Object.class) {
+            Object delegate = delegate();
+            if (method.getName().equals("equals")) {
+                if (proxy == args[0])
+                    return true;
+                return delegate != null && delegate.equals(args[0]);
+            }
+            if (method.getName().equals("hashCode"))
+                return delegate != null ? delegate.hashCode() : System.identityHashCode(proxy);
             return method.invoke(this, args);
 
         } else if (declaringClass == Closeable.class && method.getName().equals("close")) {
@@ -114,6 +126,17 @@ public abstract class AbstractInvocationHandler implements InvocationHandler {
             return ObjectUtils.defaultValue(method.getReturnType());
         }
         return o;
+    }
+
+    /**
+     * Returns the backing delegate for this handler, or {@code null} when no delegate exists.
+     * Subclasses that wrap a backing object can override this method so proxy equality short-circuits
+     * reflexivity and forwards other comparisons and {@link Object#hashCode()} to the delegate.
+     *
+     * @return the backing delegate, or {@code null} if this handler has no delegate
+     */
+    protected Object delegate() {
+        return null;
     }
 
     /**
