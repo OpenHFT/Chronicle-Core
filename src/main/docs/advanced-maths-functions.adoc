@@ -21,11 +21,13 @@ For values very close to 0.5, it might round up or down.
 It's suitable for 0 to 18 digits of precision.
 * `roundN(double d, double digits)`: Similar to the above, but `digits` can be a `double` to specify fractional rounding factors (e.g., 0.3 for rounding to nearest 1/2, 1/5, etc. via `roundingFactor(double)`).
 * `roundNup(double d, int digits)`: Ensures that values of 0.5 and greater (at the specified digit) are always rounded up (away from zero for negative numbers).
-* `ceilN(double d, int digits)` / `ceilN(double d, double digits)`: Returns the smallest value (closest to negative infinity) that is not less than the argument and is a multiple of the precision defined by `digits`.
-* `floorN(double d, int digits)` / `floorN(double d, double digits)`: Returns the largest value (closest to positive infinity) that is not greater than the argument and is a multiple of the precision defined by `digits`.
+* `ceilN` and `floorN` round toward the next higher or lower multiple of the selected step, with a tolerance for values close to the grid.
+For the overloads taking `double digits`, an input whose ulp reaches one thousandth of that step is returned unchanged.
 * Specific precision rounders: Methods like `round2(double)`, `round6up(double)` are provided for common decimal place rounding (e.g., 2 or 6 places).
 
-These methods internally use `roundingFactor(int)` or `roundingFactor(double)` which leverage `tens(int)` and `fives(int)` for calculating scaling factors.
+A fractional precision selects a multiplier of the integral power of ten. For example, `2.3` selects a factor of 200 and a step of 0.005.
+The precision must be nonnegative and finite, and the selected factor must fit in a positive `long`.
+The fixed-precision `round2up` through `round8up` methods round negative ties away from zero.
 
 === Decimal Representation
 

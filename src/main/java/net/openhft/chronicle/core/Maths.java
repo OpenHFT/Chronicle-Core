@@ -183,7 +183,7 @@ public final class Maths {
      */
     public static double ceilN(double d, double digits) {
         final long factor = roundingFactor(digits);
-        // factor * 1e8 is exact or correctly rounded, the same value the former roundingFactor(digits + 8) gave
+        // Compute the finer rounding scale in double, including values above the long range.
         final double factor8 = factor * 1e8;
         if (Math.abs(d) < WHOLE_NUMBER / factor8)
             return Math.ceil(Math.round(d * factor8) / 1e8) / factor;
@@ -205,7 +205,7 @@ public final class Maths {
      */
     public static double floorN(double d, double digits) {
         final long factor = roundingFactor(digits);
-        // factor * 1e8 is exact or correctly rounded, the same value the former roundingFactor(digits + 8) gave
+        // Compute the finer rounding scale in double, including values above the long range.
         final double factor8 = factor * 1e8;
         if (Math.abs(d) < WHOLE_NUMBER / factor8)
             return Math.floor(Math.round(d * factor8) / 1e8) / factor;
