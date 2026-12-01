@@ -12,6 +12,15 @@ import static org.junit.jupiter.api.Assertions.*;
 class MemoryTest extends CoreTestCommon {
 
     @Test
+    void armAlignmentPredicatesUseTheOperandWidth() {
+        Memory arm = new UnsafeMemory.ARMMemory();
+        assertTrue(arm.safeAlignedInt(12));
+        assertFalse(arm.safeAlignedLong(12));
+        assertFalse(arm.safeAlignedInt(13));
+        assertTrue(arm.safeAlignedLong(16));
+    }
+
+    @Test
     void testReadme() {
         @Nullable Memory memory = OS.memory();
         long address = memory.allocate(1024);

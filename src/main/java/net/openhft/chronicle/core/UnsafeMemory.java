@@ -1676,12 +1676,13 @@ public class UnsafeMemory implements Memory {
     /**
      * Performs an atomic compare-and-swap operation on an integer value at the specified memory address.
      * If the current value equals the expected value, it is set to the new value and true is returned.
+     * Use a naturally aligned 4-byte location for portable atomic access.
      *
      * @param address  the memory address.
      * @param expected the expected integer value.
      * @param value    the new integer value.
      * @return true if the operation was successful, false otherwise.
-     * @throws MisAlignedAssertionError if the address is not correctly aligned.
+     * @throws MisAlignedAssertionError if the implementation rejects the alignment
      */
     @Override
     public boolean compareAndSwapInt(long address, int expected, int value) throws MisAlignedAssertionError {
@@ -1693,13 +1694,14 @@ public class UnsafeMemory implements Memory {
     /**
      * Performs an atomic compare-and-swap operation on an integer field of the specified object.
      * If the current value equals the expected value, it is set to the new value and true is returned.
+     * Use a naturally aligned 4-byte location for portable atomic access.
      *
      * @param object   the object whose field to operate on.
      * @param offset   the offset of the field.
      * @param expected the expected integer value.
      * @param value    the new integer value.
      * @return true if the operation was successful, false otherwise.
-     * @throws MisAlignedAssertionError if the offset is not correctly aligned.
+     * @throws MisAlignedAssertionError if the implementation rejects the alignment
      */
     @Override
     public boolean compareAndSwapInt(Object object, long offset, int expected, int value) throws MisAlignedAssertionError {
@@ -1711,12 +1713,13 @@ public class UnsafeMemory implements Memory {
     /**
      * Performs an atomic compare-and-swap operation on a long value at the specified memory address.
      * If the current value equals the expected value, it is set to the new value and true is returned.
+     * Use a naturally aligned 8-byte location for portable atomic access.
      *
      * @param address  the memory address.
      * @param expected the expected long value.
      * @param value    the new long value.
      * @return true if the operation was successful, false otherwise.
-     * @throws MisAlignedAssertionError if the address is not correctly aligned.
+     * @throws MisAlignedAssertionError if the implementation rejects the alignment
      */
     @Override
     public boolean compareAndSwapLong(long address, long expected, long value) throws MisAlignedAssertionError {
@@ -1729,13 +1732,14 @@ public class UnsafeMemory implements Memory {
     /**
      * Performs an atomic compare-and-swap operation on a long field of the specified object.
      * If the current value equals the expected value, it is set to the new value and true is returned.
+     * Use a naturally aligned 8-byte location for portable atomic access.
      *
      * @param object   the object whose field to operate on.
      * @param offset   the offset of the field.
      * @param expected the expected long value.
      * @param value    the new long value.
      * @return true if the operation was successful, false otherwise.
-     * @throws MisAlignedAssertionError if the offset is not correctly aligned.
+     * @throws MisAlignedAssertionError if the implementation rejects the alignment
      */
     @Override
     public boolean compareAndSwapLong(Object object, long offset, long expected, long value) throws MisAlignedAssertionError {
@@ -1746,11 +1750,12 @@ public class UnsafeMemory implements Memory {
     /**
      * Performs an atomic get-and-set operation on an integer value at the specified memory address.
      * The method sets the field to the given value and returns the old value.
+     * Use a naturally aligned 4-byte location for portable atomic access.
      *
      * @param address the memory address.
      * @param value   the new integer value.
      * @return the old integer value.
-     * @throws MisAlignedAssertionError if the address is not correctly aligned.
+     * @throws MisAlignedAssertionError if the implementation rejects the alignment
      */
     @Override
     public int getAndSetInt(long address, int value) throws MisAlignedAssertionError {
@@ -1762,12 +1767,13 @@ public class UnsafeMemory implements Memory {
     /**
      * Performs an atomic get-and-set operation on an integer field of the specified object.
      * The method sets the field to the given value and returns the old value.
+     * Use a naturally aligned 4-byte location for portable atomic access.
      *
      * @param object the object whose field to operate on.
      * @param offset the offset of the field.
      * @param value  the new integer value.
      * @return the old integer value.
-     * @throws MisAlignedAssertionError if the offset is not correctly aligned.
+     * @throws MisAlignedAssertionError if the implementation rejects the alignment
      */
     @Override
     public int getAndSetInt(Object object, long offset, int value) throws MisAlignedAssertionError {
@@ -2106,11 +2112,12 @@ public class UnsafeMemory implements Memory {
 
     /**
      * Atomically adds the given increment to an integer value at the specified memory address.
+     * Use a naturally aligned 4-byte location for portable atomic access.
      *
      * @param address   the memory address.
      * @param increment the value to add.
      * @return the updated value.
-     * @throws MisAlignedAssertionError if address is not properly aligned.
+     * @throws MisAlignedAssertionError if the implementation rejects the alignment
      */
     @Override
     public int addInt(long address, int increment) throws MisAlignedAssertionError {
@@ -2120,6 +2127,7 @@ public class UnsafeMemory implements Memory {
 
     /**
      * Atomically adds the given increment to an integer value at the specified offset in the given object.
+     * Use a naturally aligned 4-byte location for portable atomic access.
      *
      * @param object    the object to which to add the value.
      * @param offset    the offset at which to add the value.
@@ -2134,11 +2142,12 @@ public class UnsafeMemory implements Memory {
 
     /**
      * Atomically adds the given increment to a long value at the specified memory address.
+     * Use a naturally aligned 8-byte location for portable atomic access.
      *
      * @param address   the memory address.
      * @param increment the value to add.
      * @return the updated value.
-     * @throws MisAlignedAssertionError if address is not properly aligned.
+     * @throws MisAlignedAssertionError if the implementation rejects the alignment
      */
     @Override
     public long addLong(long address, long increment) throws MisAlignedAssertionError {
@@ -2148,12 +2157,13 @@ public class UnsafeMemory implements Memory {
 
     /**
      * Atomically adds the given increment to a long value at the specified offset in the given object.
+     * Use a naturally aligned 8-byte location for portable atomic access.
      *
      * @param object    the object to which to add the value.
      * @param offset    the offset at which to add the value.
      * @param increment the value to add.
      * @return the updated value.
-     * @throws MisAlignedAssertionError if offset is not properly aligned.
+     * @throws MisAlignedAssertionError if the implementation rejects the alignment
      */
     @Override
     public long addLong(Object object, long offset, long increment) throws MisAlignedAssertionError {

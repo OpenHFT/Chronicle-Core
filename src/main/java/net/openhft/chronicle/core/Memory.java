@@ -500,71 +500,77 @@ public interface Memory {
     /**
      * Compares the value at the specified memory address with the expected value and, if equal, sets it to the new value.
      * Returns {@code true} if the value was successfully swapped, {@code false} otherwise.
+     * Use a naturally aligned 4-byte location for portable atomic access.
      *
      * @param address  the memory address
      * @param expected the expected value
      * @param value    the new value
      * @return {@code true} if the value was successfully swapped, {@code false} otherwise
-     * @throws MisAlignedAssertionError if the memory address is misaligned for the operation
+     * @throws MisAlignedAssertionError if the implementation rejects the alignment
      */
     boolean compareAndSwapInt(long address, int expected, int value) throws MisAlignedAssertionError;
 
     /**
      * Compares the value at the specified offset in the object with the expected value and, if equal, sets it to the new value.
      * Returns {@code true} if the value was successfully swapped, {@code false} otherwise.
+     * Use a naturally aligned 4-byte location for portable atomic access.
      *
      * @param object   the destination object
      * @param offset   the offset in the destination object
      * @param expected the expected value
      * @param value    the new value
      * @return {@code true} if the value was successfully swapped, {@code false} otherwise
-     * @throws MisAlignedAssertionError if the offset is misaligned for the operation
+     * @throws MisAlignedAssertionError if the implementation rejects the alignment
      */
     boolean compareAndSwapInt(Object object, long offset, int expected, int value) throws MisAlignedAssertionError;
 
     /**
      * Compares the value at the specified memory address with the expected value and, if equal, sets it to the new value.
      * Returns {@code true} if the value was successfully swapped, {@code false} otherwise.
+     * Use a naturally aligned 8-byte location for portable atomic access.
      *
      * @param address  the memory address
      * @param expected the expected value
      * @param value    the new value
      * @return {@code true} if the value was successfully swapped, {@code false} otherwise
-     * @throws MisAlignedAssertionError if the memory address is misaligned for the operation
+     * @throws MisAlignedAssertionError if the implementation rejects the alignment
      */
     boolean compareAndSwapLong(long address, long expected, long value) throws MisAlignedAssertionError;
 
     /**
      * Compares the value at the specified offset in the object with the expected value and, if equal, sets it to the new value.
      * Returns {@code true} if the value was successfully swapped, {@code false} otherwise.
+     * Use a naturally aligned 8-byte location for portable atomic access.
      *
      * @param object   the destination object
      * @param offset   the offset in the destination object
      * @param expected the expected value
      * @param value    the new value
      * @return {@code true} if the value was successfully swapped, {@code false} otherwise
-     * @throws MisAlignedAssertionError if the offset is misaligned for the operation
+     * @throws MisAlignedAssertionError if the implementation rejects the alignment
      */
     boolean compareAndSwapLong(Object object, long offset, long expected, long value) throws MisAlignedAssertionError;
 
     /**
      * Atomically sets the value at the specified address to the given value and returns the previous value
+     * Use a naturally aligned 4-byte location for portable atomic access.
      *
      * @param address the memory address
      * @param value   the new value
      * @return the previous value at the memory address
-     * @throws MisAlignedAssertionError if the memory address is misaligned for the operation
+     * @throws MisAlignedAssertionError if the implementation rejects the alignment
      */
     int getAndSetInt(long address, int value) throws MisAlignedAssertionError;
 
     /**
      * Atomically sets the value at the specified offset in the object to the given value and returns the previous value.
+     * Use a naturally aligned 4-byte location for portable atomic access.
      *
      * @param object the destination object
      * @param offset the offset in the destination object
      * @param value  the new value
      * @return the previous value at the offset in the object
-     * @throws MisAlignedAssertionError if the offset is misaligned for the operation
+     * @throws MisAlignedAssertionError if the implementation rejects the alignment
      */
     int getAndSetInt(Object object, long offset, int value) throws MisAlignedAssertionError;
 
@@ -807,16 +813,18 @@ public interface Memory {
 
     /**
      * Adds the specified increment to the value at the given memory address and returns the updated value.
+     * Use a naturally aligned 4-byte location for portable atomic access.
      *
      * @param address   the memory address
      * @param increment the value to add
      * @return the updated value at the memory address
-     * @throws MisAlignedAssertionError if the memory address is misaligned for the operation
+     * @throws MisAlignedAssertionError if the implementation rejects the alignment
      */
     int addInt(long address, int increment) throws MisAlignedAssertionError;
 
     /**
      * Adds the specified increment to the value at the given offset in the object and returns the updated value.
+     * Use a naturally aligned 4-byte location for portable atomic access.
      *
      * @param object    the destination object
      * @param offset    the offset in the destination object
@@ -827,22 +835,24 @@ public interface Memory {
 
     /**
      * Adds the specified increment to the value at the given memory address and returns the updated value.
+     * Use a naturally aligned 8-byte location for portable atomic access.
      *
      * @param address   the memory address
      * @param increment the value to add
      * @return the updated value at the memory address
-     * @throws MisAlignedAssertionError if the memory address is misaligned for the operation
+     * @throws MisAlignedAssertionError if the implementation rejects the alignment
      */
     long addLong(long address, long increment) throws MisAlignedAssertionError;
 
     /**
      * Adds the specified increment to the value at the given offset in the object and returns the updated value.
+     * Use a naturally aligned 8-byte location for portable atomic access.
      *
      * @param object    the destination object
      * @param offset    the offset in the destination object
      * @param increment the value to add
      * @return the updated value at the offset in the object
-     * @throws MisAlignedAssertionError if the offset is misaligned for the operation
+     * @throws MisAlignedAssertionError if the implementation rejects the alignment
      */
     long addLong(Object object, long offset, long increment) throws MisAlignedAssertionError;
 
@@ -914,8 +924,9 @@ public interface Memory {
     }
 
     /**
-     * Returns if the provided {@code addr} would provide access to
-     * an int that would reside entirely within a distinct cache-line.
+     * Returns if the provided {@code addr} supports safe aligned int access.
+     * On x86 this requires the int to reside within a single cache line;
+     * on ARM it also requires an address divisible by 4.
      *
      * @param addr to use
      * @return if int access would be confined to the same cache-line
@@ -923,8 +934,9 @@ public interface Memory {
     boolean safeAlignedInt(long addr);
 
     /**
-     * Returns if the provided {@code addr} would provide access to
-     * a long that would reside entirely within a distinct cache-line.
+     * Returns if the provided {@code addr} supports safe aligned long access.
+     * On x86 this requires the long to reside within a single cache line;
+     * on ARM it also requires an address divisible by 8.
      *
      * @param addr to use
      * @return if long access would be confined to the same cache-line
