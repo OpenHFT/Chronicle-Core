@@ -12,11 +12,13 @@ class JvmUtilitiesTest extends CoreTestCommon {
 
     private static final String SIZE_PROPERTY = "chronicle.core.test.size";
     private static final String FLAG_PROPERTY = "chronicle.core.test.flag";
+    private static final String NUMBER_PROPERTY = "chronicle.core.test.number";
 
     @AfterEach
     void clearTestProperties() {
         System.clearProperty(SIZE_PROPERTY);
         System.clearProperty(FLAG_PROPERTY);
+        System.clearProperty(NUMBER_PROPERTY);
     }
 
     @Test
@@ -86,6 +88,71 @@ class JvmUtilitiesTest extends CoreTestCommon {
 
         System.setProperty("chronicle.test.long", "1234");
         assertEquals(Long.valueOf(1234L), Jvm.getLong("chronicle.test.long", 0L));
+    }
+
+    @Test
+    void getLongAndGetIntegerDecodeOctalAndHex() {
+        System.setProperty(NUMBER_PROPERTY, "010");
+        assertEquals(Integer.valueOf(8), Jvm.getInteger(NUMBER_PROPERTY, 1));
+        assertEquals(Long.valueOf(8L), Jvm.getLong(NUMBER_PROPERTY, 1L));
+
+        System.setProperty(NUMBER_PROPERTY, "0x10");
+        assertEquals(Integer.valueOf(16), Jvm.getInteger(NUMBER_PROPERTY, 1));
+    }
+
+    @Test
+    void getLongWarnsAndUsesTheDefaultForAnUnparseableValue() {
+        expectException("Unable to parse the property " + NUMBER_PROPERTY + "=12abc as a long, using 1");
+        System.setProperty(NUMBER_PROPERTY, "12abc");
+        assertEquals(Long.valueOf(1L), Jvm.getLong(NUMBER_PROPERTY, 1L));
+    }
+
+    @Test
+    void paddedLongWarnsAndReturnsItsDefault() {
+        expectException("Unable to parse the property " + NUMBER_PROPERTY + "= 42  as a long, using 7");
+        System.setProperty(NUMBER_PROPERTY, " 42 ");
+        assertEquals(Long.valueOf(7), Jvm.getLong(NUMBER_PROPERTY, 7L));
+    }
+
+    @Test
+    void getIntegerWarnsAndUsesTheDefaultForAnUnparseableValue() {
+        expectException("Unable to parse the property " + NUMBER_PROPERTY + "=128k as an int, using 1");
+        System.setProperty(NUMBER_PROPERTY, "128k");
+        assertEquals(Integer.valueOf(1), Jvm.getInteger(NUMBER_PROPERTY, 1));
+    }
+
+    @Test
+    void getIntegerWarnsAndUsesTheDefaultForAnOutOfRangeValue() {
+        expectException("Unable to parse the property " + NUMBER_PROPERTY + "=4294967296 as an int, using 7");
+        System.setProperty(NUMBER_PROPERTY, "4294967296");
+        assertEquals(Integer.valueOf(7), Jvm.getInteger(NUMBER_PROPERTY, 7));
+    }
+
+    @Test
+    void getLongAndGetIntegerReturnTheDefaultSilentlyWhenUnsetOrKeyIsInvalid() {
+        assertEquals(Long.valueOf(3L), Jvm.getLong(NUMBER_PROPERTY, 3L));
+        assertNull(Jvm.getInteger(NUMBER_PROPERTY, null));
+        assertEquals(Long.valueOf(3L), Jvm.getLong("", 3L));
+        assertEquals(Integer.valueOf(3), Jvm.getInteger(null, 3));
+    }
+
+    @Test
+    void getDoubleWarnsAndUsesTheDefaultForAnUnparseableValue() {
+        expectException("Unable to parse the property " + NUMBER_PROPERTY + "=1O.5 as a double, using 2.0");
+        System.setProperty(NUMBER_PROPERTY, "1O.5");
+        assertEquals(2.0, Jvm.getDouble(NUMBER_PROPERTY, 2.0));
+    }
+
+    @Test
+    void getDoubleAcceptsJavaFloatingPointLiterals() {
+        System.setProperty(NUMBER_PROPERTY, " 2.5 ");
+        assertEquals(2.5, Jvm.getDouble(NUMBER_PROPERTY, 1.0));
+        System.setProperty(NUMBER_PROPERTY, "10f");
+        assertEquals(10.0, Jvm.getDouble(NUMBER_PROPERTY, 1.0));
+        System.setProperty(NUMBER_PROPERTY, "0x1p3");
+        assertEquals(8.0, Jvm.getDouble(NUMBER_PROPERTY, 1.0));
+        System.setProperty(NUMBER_PROPERTY, "NaN");
+        assertTrue(Double.isNaN(Jvm.getDouble(NUMBER_PROPERTY, 1.0)));
     }
 
     @Test

@@ -36,10 +36,10 @@ The file to load can be overridden with `-Dsystem.properties=my.file`.
 * **Typed Getters**: Provides type-safe getters like:
 ** `Jvm.getProperty(String key)` / `Jvm.getProperty(String key, String defaultValue)`
 ** `Jvm.getBoolean(String key)` / `Jvm.getBoolean(String key, boolean defaultValue)`: Ignoring case and surrounding whitespace, an empty value, `true`, `yes`, `t`, `y`, `on` and `1` mean `true`; `false`, `no`, `f`, `n`, `off` and `0` mean `false`; any other value logs a warning and returns the default.
-** `Jvm.getLong(String key, Long defaultValue)`
-** `Jvm.getInteger(String key, Integer defaultValue)`
-** `Jvm.getDouble(String key, double defaultValue)`
+** `Jvm.getLong(String key, Long defaultValue)` / `Jvm.getInteger(String key, Integer defaultValue)`: Parsed with `Long.decode` / `Integer.decode`, so a leading `0` is octal (`010` is 8) and `0x` or `#` is hexadecimal; unit suffixes are not accepted.
+** `Jvm.getDouble(String key, double defaultValue)`: Parsed with `Double.parseDouble`, so forms such as `10f`, `0x1p3`, `NaN` and `Infinity` are accepted.
 ** `Jvm.getSize(String key, long defaultValue)`: Parses memory sizes with suffixes (k, M, G, T).
+** For the numeric getters, a value that is set but cannot be parsed is logged as a warning and the default is used.
 * **Initialization Guarantee**: Using these `Jvm` getters ensures that the `Jvm` class (and its property loading) is initialized before the property is read.
 
 === 1.3. Memory Information

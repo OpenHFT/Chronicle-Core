@@ -1019,25 +1019,75 @@ public final class Jvm {
     }
 
     /**
+     * Returns the System Property {@code systemPropertyKey} parsed as a {@code long}, or {@code defVal} if it is not
+     * set.
+     * <p>
+     * The value is parsed with {@link Long#decode(String)} as
+     * {@link Long#getLong(String, Long)} does, so a leading {@code 0} means octal ({@code 010} is 8) and
+     * {@code 0x}, {@code 0X} or {@code #} means hexadecimal. Unit suffixes are not accepted; use
+     * {@link #getSize(String, long)} for sizes such as {@code 128k}. A value that cannot be parsed is logged as a
+     * warning and {@code defVal} is returned. Leading and trailing whitespace are rejected.
+     * <p>
      * Guarantees that Jvm class is initialized before property is read.
      *
+     * @param systemPropertyKey name to lookup
+     * @param defVal            value to be used if the property is not set or cannot be parsed
+     * @return the value of the property, or {@code defVal}
      * @see Long#getLong(String, Long)
      */
     public static Long getLong(final String systemPropertyKey, final Long defVal) {
-        init();
-
-        return Long.getLong(systemPropertyKey, defVal);
+        final String value = getPropertyOrNull(systemPropertyKey);
+        if (value == null)
+            return defVal;
+        try {
+            return Long.decode(value);
+        } catch (NumberFormatException e) {
+            warnUnparseable(systemPropertyKey, value, "a long", defVal);
+            return defVal;
+        }
     }
 
     /**
+     * Returns the System Property {@code systemPropertyKey} parsed as an {@code int}, or {@code defVal} if it is not
+     * set.
+     * <p>
+     * The value is parsed with {@link Integer#decode(String)} as
+     * {@link Integer#getInteger(String, Integer)} does, so a leading {@code 0} means octal ({@code 010} is 8) and
+     * {@code 0x}, {@code 0X} or {@code #} means hexadecimal. Unit suffixes are not accepted; use
+     * {@link #getSize(String, long)} for sizes such as {@code 128k}. A value that cannot be parsed or does not fit in
+     * an {@code int} is logged as a warning and {@code defVal} is returned.
+     * Leading and trailing whitespace are rejected.
+     * <p>
      * Guarantees that Jvm class is initialized before property is read.
      *
+     * @param systemPropertyKey name to lookup
+     * @param defVal            value to be used if the property is not set or cannot be parsed
+     * @return the value of the property, or {@code defVal}
      * @see Integer#getInteger(String, Integer)
      */
     public static Integer getInteger(final String systemPropertyKey, final Integer defVal) {
-        init();
+        final String value = getPropertyOrNull(systemPropertyKey);
+        if (value == null)
+            return defVal;
+        try {
+            return Integer.decode(value);
+        } catch (NumberFormatException e) {
+            warnUnparseable(systemPropertyKey, value, "an int", defVal);
+            return defVal;
+        }
+    }
 
-        return Integer.getInteger(systemPropertyKey, defVal);
+    /**
+     * Reads a System Property after initialising Jvm, treating a null or empty key as unset as
+     * {@link Long#getLong(String, Long)} does.
+     */
+    private static String getPropertyOrNull(final String systemPropertyKey) {
+        init();
+        try {
+            return System.getProperty(systemPropertyKey);
+        } catch (IllegalArgumentException | NullPointerException e) {
+            return null;
+        }
     }
 
     private static void warnUnparseable(final String systemPropertyKey, final String value, final String type, final Object defaultValue) {
@@ -1374,6 +1424,11 @@ public final class Jvm {
      * parsed as a {@code double} or, if no such parsable System Property exists,
      * returns the provided {@code defaultValue}.
      * <p>
+     * The value is parsed with {@link Double#parseDouble(String)}, so surrounding whitespace is ignored and Java
+     * literal forms such as {@code 10f}, {@code 1d}, {@code 0x1p3}, {@code NaN} and {@code Infinity} are accepted;
+     * a value too large for a {@code double} becomes infinite. A value that cannot be parsed is logged as a warning
+     * and {@code defaultValue} is returned.
+     * <p>
      * Guarantees that Jvm class is initialized before property is read.
      *
      * @param systemPropertyKey to lookup in the System Properties
@@ -1388,7 +1443,7 @@ public final class Jvm {
             try {
                 return Double.parseDouble(value);
             } catch (NumberFormatException e) {
-                Jvm.debug().on(Jvm.class, "Unable to parse property " + systemPropertyKey + " as a double " + e);
+                warnUnparseable(systemPropertyKey, value, "a double", defaultValue);
             }
         return defaultValue;
     }
