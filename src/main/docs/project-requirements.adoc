@@ -78,6 +78,11 @@ thread-local map and orphan tracking before invoking cleanup. Repeated cleanup, 
 also be detached. Other threads' values shall remain registered. The caller must own
 the target thread or ensure its thread-local access is quiescent.
 
+Thread-local reassignment (CORE-111)::
+A cleaning thread, or an ordinary thread with orphan tracking enabled, shall retain the raw object
+when it is assigned to the same local again. Replacing it with a different object shall clean
+the previous non-null object, including when the two objects compare equal.
+
 === Low-Level Utilities
 
 CORE-FN-044 :: The system shall provide mechanisms for pooling and reusing `String` instances.

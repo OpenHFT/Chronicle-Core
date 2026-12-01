@@ -30,6 +30,7 @@ public class CleaningThread extends Thread {
     private static final Field THREAD_LOCALS;
     private static final Field TABLE;
     private static final Field VALUE;
+    private static final Object NO_REPLACEMENT = new Object();
 
     private final boolean inEventLoop;
     @SuppressWarnings("unused")
@@ -112,6 +113,11 @@ public class CleaningThread extends Thread {
      * @param ctl    The specific CleaningThreadLocal instance to clean up. If null, cleans all.
      */
     public static void performCleanup(Thread thread, CleaningThreadLocal<?> ctl) {
+        performCleanup(thread, ctl, NO_REPLACEMENT);
+    }
+
+    // set() supplies its own local and the raw value it will install.
+    static void performCleanup(Thread thread, CleaningThreadLocal<?> ctl, Object replacement) {
         WeakReference<?>[] table;
         Object o;
         try {
@@ -129,14 +135,15 @@ public class CleaningThread extends Thread {
         Method remove = getRemoveMethod(o);
         if (remove == null) return;
 
-        scanReferences(thread, ctl, table, o, remove);
+        scanReferences(thread, ctl, table, o, remove, replacement);
     }
 
     /**
      * Iterates through the references in the table, cleaning up and removing the CleaningThreadLocal instances.
      */
     private static void scanReferences(Thread thread, CleaningThreadLocal<?> ctl,
-                                       WeakReference<?>[] table, Object o, Method remove) {
+                                       WeakReference<?>[] table, Object o, Method remove,
+                                       Object replacement) {
         for (WeakReference<?> reference : table.clone()) {
             try {
                 Object key = reference != null ? reference.get() : null;
@@ -144,6 +151,9 @@ public class CleaningThread extends Thread {
                     continue;
 
                 Object value = VALUE.get(reference);
+                if (ctl != null && value == replacement)
+                    break;
+
                 CleaningThreadLocal<Object> ctlKey = uncheckedCast(key);
                 remove.invoke(o, key);
                 ctlKey.cleanupForThread(thread, value);
