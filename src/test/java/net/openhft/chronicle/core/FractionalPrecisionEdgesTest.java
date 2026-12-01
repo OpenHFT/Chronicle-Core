@@ -18,10 +18,36 @@ class FractionalPrecisionEdgesTest {
 
     @Test
     void roundingOverloadsAgreeForIntegralPrecision() {
-        double large = 90_071_992_547_409.95;
-        assertEquals(Maths.roundN(large, 2), Maths.roundN(large, 2.0));
-        assertEquals(Maths.roundN(-large, 2), Maths.roundN(-large, 2.0));
+        double large = 51_087_223_870_870.25;
+        for (double value : new double[]{large, -large}) {
+            assertEquals(value, Maths.roundN(value, 2));
+            assertEquals(value, Maths.roundN(value, 2.0));
+        }
+    }
+
+    @Test
+    void integralPrecisionCeilingPreservesSignedZero() {
         assertEquals(0L, Double.doubleToRawLongBits(Maths.ceilN(0.0, 2)));
+        assertEquals(Long.MIN_VALUE, Double.doubleToRawLongBits(Maths.ceilN(-0.0, 2)));
+    }
+
+    @Test
+    void roundUpPreservesNaN() {
         assertTrue(Double.isNaN(Maths.roundNup(Double.NaN, 2)));
+    }
+
+    @Test
+    void fractionalFactorsUseTheRepresentedPrecisionAtTenthsBoundaries() {
+        assertEquals(800L, Maths.roundingFactor(2.85));
+        assertEquals(8_000_000_000_000_000_000L, Maths.roundingFactor(18.95));
+        assertThrows(IllegalArgumentException.class, () -> Maths.roundingFactor(Math.nextUp(18.95)));
+    }
+
+    @Test
+    void largeFractionalPrecisionUsesTheIntegralOverloadTolerance() {
+        double input = 0x1.0000000000002p45;
+        assertEquals(0.78125, Math.ulp(input) * 100);
+        assertEquals(Maths.ceilN(input, 2), Maths.ceilN(input, 2.0));
+        assertEquals(Maths.floorN(input, 2), Maths.floorN(input, 2.0));
     }
 }

@@ -170,7 +170,9 @@ public final class Maths {
 
     /**
      * Rounds up the given value to the nearest higher number with specified decimal places.
-     * Values within about 5e-9 of a step are treated as being on that step.
+     * At small magnitudes the initial rounding uses eight additional decimal places.
+     * At larger magnitudes this uses the integral overload's one-ulp adjustment while
+     * adjacent doubles are less than a step apart.
      *
      * @param d      the value to ceil
      * @param digits number of decimal places, from 0 to 18; a fractional part selects a step as in {@link #roundingFactor(double)}
@@ -190,7 +192,9 @@ public final class Maths {
 
     /**
      * Rounds down the given value to the nearest lower number with specified decimal places.
-     * Values within about 5e-9 of a step are treated as being on that step.
+     * At small magnitudes the initial rounding uses eight additional decimal places.
+     * At larger magnitudes this uses the integral overload's one-ulp adjustment while
+     * adjacent doubles are less than a step apart.
      *
      * @param d      the value to floor
      * @param digits number of decimal places, from 0 to 18; a fractional part selects a step as in {@link #roundingFactor(double)}
