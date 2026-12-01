@@ -685,7 +685,8 @@ public final class ObjectUtils {
     }
 
     /**
-     * Creates a dynamic proxy instance that delegates method calls to the provided BiFunction.
+     * Creates a dynamic proxy instance that delegates interface method calls to the supplied function.
+     * The proxy uses reference identity for equality and its hash code. Its handler supplies the string representation.
      *
      * @param <T>        The type of the proxy instance.
      * @param biFunction The BiFunction to which method calls will be delegated.
@@ -704,6 +705,10 @@ public final class ObjectUtils {
             @Override
             public Object invoke(Object proxy, @NotNull Method method, Object[] args) throws Throwable {
                 if (method.getDeclaringClass() == Object.class) {
+                    if (method.getName().equals("equals"))
+                        return proxy == args[0];
+                    if (method.getName().equals("hashCode"))
+                        return System.identityHashCode(proxy);
                     return method.invoke(this, args);
                 }
                 return biFunction.apply(method, args);
