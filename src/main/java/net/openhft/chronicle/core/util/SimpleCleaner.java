@@ -17,6 +17,7 @@ public class SimpleCleaner {
         this.thunk = thunk;
     }
 
+    /** Invokes the cleanup action at most once. Any failure propagates and subsequent calls do nothing. */
     public void clean() {
         if (CLEANED_FLAG.compareAndSet(this, 0, 1))
             thunk.run();
