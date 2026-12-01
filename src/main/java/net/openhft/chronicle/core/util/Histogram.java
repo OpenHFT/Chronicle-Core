@@ -182,10 +182,16 @@ public class Histogram implements NanoSampler {
      *
      * @param h the other histogram
      * @throws AssertionError if the other histogram does not have the same number of powers of 2 and fraction bits
+     * @throws IllegalStateException if a merged bucket would exceed {@link Integer#MAX_VALUE}.
+     *                               The destination retains its previous counts.
      */
     public void add(@NotNull Histogram h) {
         assert powersOf2 == h.powersOf2;
         assert fractionBits == h.fractionBits;
+        for (int i = 0; i < sampleCount.length; i++) {
+            if ((long) sampleCount[i] + h.sampleCount[i] > Integer.MAX_VALUE)
+                throw bucketOverflow(i);
+        }
         totalCount += h.totalCount;
         overRange += h.overRange;
         for (int i = 0; i < sampleCount.length; i++)
@@ -198,15 +204,24 @@ public class Histogram implements NanoSampler {
      *
      * @param time the value to sample
      * @return the bucket that the value was placed in
+     * @throws IllegalStateException if the selected bucket already contains {@link Integer#MAX_VALUE}
+     *                               samples. The sample is excluded from the total.
      */
     public int sample(double time) {
         int bucket = (int) ((Double.doubleToRawLongBits(time) >> (52 - fractionBits)) - floor);
         if (bucket >= sampleCount.length)
             overRange++;
-        else if (bucket >= 0)
+        else if (bucket >= 0) {
+            if (sampleCount[bucket] == Integer.MAX_VALUE)
+                throw bucketOverflow(bucket);
             sampleCount[bucket]++;
+        }
         totalCount++;
         return bucket;
+    }
+
+    private static IllegalStateException bucketOverflow(int bucket) {
+        return new IllegalStateException("Histogram bucket " + bucket + " would exceed " + Integer.MAX_VALUE + " samples");
     }
 
     /**
