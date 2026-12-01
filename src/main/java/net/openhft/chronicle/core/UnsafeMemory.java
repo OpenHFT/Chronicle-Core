@@ -651,7 +651,7 @@ public class UnsafeMemory implements Memory {
      *
      * @param capacity the size of the memory block to allocate.
      * @return the address of the allocated memory block.
-     * @throws AssertionError   if the requested capacity is not positive.
+     * @throws AssertionError   if the requested capacity is zero or negative. This check also runs when assertions are disabled.
      * @throws OutOfMemoryError if not enough free native memory is available.
      */
     @Override

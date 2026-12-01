@@ -59,10 +59,9 @@ public interface Memory {
      * Allocates memory and returns the low level base address of the newly allocated
      * memory region.
      *
-     * @param capacity to allocate
+     * @param capacity positive number of bytes to allocate
      * @return the low level base address of the newly allocated memory region
-     * @throws IllegalArgumentException If the capacity is non-positive
-     * @throws OutOfMemoryError         if there are not enough memory to allocate
+     * @throws OutOfMemoryError         if there is insufficient memory for the allocation
      */
     long allocate(@Positive long capacity);
 
