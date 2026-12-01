@@ -72,7 +72,7 @@ public final class Longs {
      * and constructors, as demonstrated below:
      * <blockquote><pre>
      * public Foo(long bar) {
-     *     this.bar = require(byteConvertible(), bar, ArithmeticException::new);
+     *     this.bar = require(nonNegative(), bar, ArithmeticException::new);
      * }
      * </pre></blockquote>
      *
@@ -112,7 +112,7 @@ public final class Longs {
     /**
      * Returns a predicate that can test if a value is <em>non-negative</em> (i.e. value &gt;= 0).
      * <p>
-     * This is equivalent to: {@code negative().negate()}
+     * The predicate accepts zero and positive values.
      *
      * @return a predicate that can test if a value is <em>non-negative</em> (i.e. value &gt;= 0)
      */

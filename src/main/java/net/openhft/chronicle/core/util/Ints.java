@@ -32,7 +32,7 @@ public final class Ints {
      * <p>
      * This method is functionally equivalent to:
      * <blockquote><pre>
-     *     require(negative().negate(), value);
+     *     require(nonNegative(), value);
      * </pre></blockquote>
      * but is potentially optimized for performance.
      *
@@ -93,7 +93,7 @@ public final class Ints {
     /**
      * Returns a predicate that can test if a value is <em>non-negative</em> (i.e. value &gt;= 0).
      * <p>
-     * This is equivalent to: {@code negative().negate()}
+     * The predicate accepts zero and positive values.
      *
      * @return a predicate that can test if a value is <em>non-negative</em> (i.e. value &gt;= 0)
      */
