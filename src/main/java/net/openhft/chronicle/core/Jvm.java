@@ -543,14 +543,17 @@ public final class Jvm {
     /**
      * Returns the value of the provided {@code fieldName} extracted from the provided {@code target}.
      * <p>
-     * The provided {@code fieldName} can denote fields of arbitrary depth (e.g. foo.bar.baz, whereby
-     * the foo value will be extracted from the provided {@code target} and then the bar value
-     * will be extracted from the foo value and so on).
+     * The provided {@code fieldName} can denote fields of arbitrary depth, separated by {@code '/'}
+     * (e.g. {@code foo/bar/baz}, whereby the foo value will be extracted from the provided {@code target}
+     * and then the bar value will be extracted from the foo value and so on). A {@code '.'} is not a
+     * separator: {@code foo.bar} is looked up as a single field name.
      *
      * @param target    used for extraction
-     * @param fieldName denoting the field(s) to extract
+     * @param fieldName denoting the field(s) to extract, with nested fields separated by {@code '/'}
      * @param <V>       return type
-     * @return the value of the provided {@code fieldName} extracted from the provided {@code target}
+     * @return the value of the provided {@code fieldName} extracted from the provided {@code target},
+     * or {@code null} if that value or any intermediate value is {@code null}
+     * @throws AssertionError if a field in the path does not exist or cannot be read
      */
     @Nullable
     public static <V> V getValue(@NotNull Object target, @NotNull final String fieldName) {
