@@ -159,13 +159,16 @@ public final class StringUtils {
 
     /**
      * Sets the content of a {@link StringBuilder} to the content of the given {@link CharSequence}.
+     * Passing the same builder as both arguments preserves its content.
      *
      * @param sb the {@link StringBuilder} to be modified.
      * @param cs the {@link CharSequence} whose content will be set in the {@link StringBuilder}.
      */
     public static void set(@NotNull StringBuilder sb, CharSequence cs) {
-        sb.setLength(0);
-        sb.append(cs);
+        if (sb != cs) {
+            sb.setLength(0);
+            sb.append(cs);
+        }
     }
 
     /**

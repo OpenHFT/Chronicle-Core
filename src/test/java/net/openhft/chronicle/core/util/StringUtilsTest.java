@@ -77,6 +77,16 @@ class StringUtilsTest extends CoreTestCommon {
     }
 
     @Test
+    void settingABuilderFromItselfPreservesItsContent() {
+        StringBuilder text = new StringBuilder("alpha");
+        StringUtils.set(text, text);
+        assertEquals("alpha", text.toString());
+        text.setLength(0);
+        StringUtils.set(text, text);
+        assertEquals("", text.toString());
+    }
+
+    @Test
     void testSetStringBuilderContent() {
         StringBuilder sb = new StringBuilder("original");
         StringUtils.set(sb, "updated");
