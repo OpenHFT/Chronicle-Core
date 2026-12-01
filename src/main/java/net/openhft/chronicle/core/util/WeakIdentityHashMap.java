@@ -11,7 +11,10 @@ import java.lang.ref.WeakReference;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
-// Based WeakHashMap but using identity
+/**
+ * A map with weak keys compared by identity. For a live key, entry-set membership
+ * and removal require the same key object and an equal value.
+ */
 public class WeakIdentityHashMap<K, V> extends AbstractMap<K, V> {
     private final Map<WeakKey<K>, V> map;
     private final transient ReferenceQueue<K> queue = new ReferenceQueue<>();
@@ -167,6 +170,29 @@ public class WeakIdentityHashMap<K, V> extends AbstractMap<K, V> {
                         };
                     }
                 };
+            }
+
+            @Override
+            public boolean contains(Object candidate) {
+                if (!(candidate instanceof Entry))
+                    return false;
+                Entry<?, ?> entry = (Entry<?, ?>) candidate;
+                Object key = entry.getKey();
+                if (key == null)
+                    return super.contains(candidate);
+                V current = getMap().get(new WeakKey<>(key, null));
+                return current != null && Objects.equals(entry.getValue(), current);
+            }
+
+            @Override
+            public boolean remove(Object candidate) {
+                if (!(candidate instanceof Entry))
+                    return false;
+                Entry<?, ?> entry = (Entry<?, ?>) candidate;
+                Object key = entry.getKey();
+                if (key == null)
+                    return super.remove(candidate);
+                return getMap().remove(new WeakKey<>(key, null), entry.getValue());
             }
 
             @Override
