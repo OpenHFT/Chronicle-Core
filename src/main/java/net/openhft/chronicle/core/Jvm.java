@@ -1090,7 +1090,8 @@ public final class Jvm {
      * K/k = * 2<sup>10</sup>, M/m = 2<sup>20</sup>, G/g = 2<sup>30</sup>, T/t = 2<sup>40</sup>
      *
      * <p>
-     * trailing B/b/iB/ib are ignored.
+     * A trailing B/b is ignored. An {@code i}/{@code I} is accepted only directly after a unit
+     * letter, as in Ki, MiB or GiB; a bare {@code i} such as {@code 2i} or {@code 2iB} is rejected.
      *  <table>
      *     <caption>
      *         This table illustrates examples of various string inputs representing memory sizes and their corresponding parsed outputs in bytes.
@@ -1138,8 +1139,12 @@ public final class Jvm {
             if (last == 'i' || last == 'I') {
                 if (value.length() <= 1)
                     throw new IllegalArgumentException("No numeric value: " + orig);
-                value = value.substring(0, value.length() - 1).trim();
-                last = value.charAt(value.length() - 1);
+                // the binary 'i' is only part of a unit (Ki, Mi, Gi, Ti); a bare 'i' falls through
+                // to the suffix check below and is rejected
+                if ("kKmMgGtT".indexOf(value.charAt(value.length() - 2)) >= 0) {
+                    value = value.substring(0, value.length() - 1);
+                    last = value.charAt(value.length() - 1);
+                }
             }
             if (Character.isLetter(last)) {
                 switch (last) {

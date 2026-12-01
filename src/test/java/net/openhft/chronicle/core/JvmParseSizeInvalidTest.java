@@ -4,6 +4,7 @@
 package net.openhft.chronicle.core;
 
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -35,6 +36,17 @@ class JvmParseSizeInvalidTest extends CoreTestCommon {
                 "10XB",
                 "iB",
                 "IB",
+                // a binary 'i' is only meaningful after a K/M/G/T unit letter
+                "2i",
+                "2I",
+                "2ib",
+                "2iB",
+                "2 i",
+                "2 iB",
+                "2i b",
+                "1024ib",
+                "1K i",
+                "1K iB",
                 "-3",
                 "-3MB",
                 overMax,
@@ -43,6 +55,13 @@ class JvmParseSizeInvalidTest extends CoreTestCommon {
                 (Long.MAX_VALUE / MIB + 1) + "mB",
                 (Long.MAX_VALUE / GIB + 1) + "gB",
                 (Long.MAX_VALUE / TIB + 1) + "tB");
+    }
+
+    @Test
+    void binarySizeSuffixMustFollowAUnitLetter() {
+        assertThrows(IllegalArgumentException.class, () -> Jvm.parseSize("2i"));
+        assertThrows(IllegalArgumentException.class, () -> Jvm.parseSize("1K i"));
+        assertEquals(1024L, Jvm.parseSize("1KiB"));
     }
 
     @AfterEach

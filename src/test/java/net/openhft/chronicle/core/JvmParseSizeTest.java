@@ -39,6 +39,10 @@ class JvmParseSizeTest extends CoreTestCommon {
                 {"0.75GiB", 768L << 20},
                 {"1.5 GiB", 1536L << 20},
                 {"0.25TiB", Math.round((1L << 40) / 4.0)},
+                {"2Ki", 2L << 10},
+                {"2 kib", 2L << 10},
+                {"3Mi", 3L << 20},
+                {"1Gi B", 1L << 30},
                 {"0", 0},
                 {"-0.0GB", 0}, // BigDecimal("-0.0").longValue() == 0, so the negative-size guard is not triggered
                 {Long.MAX_VALUE + "", Long.MAX_VALUE},
