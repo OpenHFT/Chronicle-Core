@@ -154,6 +154,23 @@ class ObjectUtilsTest extends CoreTestCommon {
     }
 
     @Test
+    void convertToCharacterRejectsTextLongerThanOneCharacter() {
+        for (String s : new String[]{"abc", "ab", new String(Character.toChars(0x1F600))}) {
+            assertThrows(ClassCastException.class, () -> ObjectUtils.convertTo(Character.class, s), s);
+            assertThrows(ClassCastException.class, () -> ObjectUtils.convertTo(char.class, new StringBuilder(s)), s);
+        }
+        assertThrows(ClassCastException.class, () -> ObjectUtils.convertTo(Character.class, 65));
+        assertEquals('7', (char) ObjectUtils.convertTo(Character.class, 7));
+        assertEquals('a', (char) ObjectUtils.convertTo(Character.class, "a"));
+    }
+
+    @Test
+    void convertToCharFromEmptyTextIsTheDefaultChar() {
+        assertEquals('\0', (char) ObjectUtils.convertTo(char.class, ""));
+        assertNull(ObjectUtils.convertTo(Character.class, ""));
+    }
+
+    @Test
     void supplierForInternalPackageTest() {
         Supplier<?> supplier = ObjectUtils.supplierForInternalPackage();
         assertThrows(IllegalArgumentException.class, supplier::get);
