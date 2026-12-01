@@ -144,6 +144,7 @@ public class WeakIdentityHashMap<K, V> extends AbstractMap<K, V> {
                     public Entry<K, V> next() {
                         return new Entry<K, V>() {
                             final Entry<WeakKey<K>, V> entry = iterator.next();
+                            V currentValue = entry.getValue();
 
                             @Override
                             public K getKey() {
@@ -152,12 +153,16 @@ public class WeakIdentityHashMap<K, V> extends AbstractMap<K, V> {
 
                             @Override
                             public V getValue() {
-                                return entry.getValue();
+                                return currentValue;
                             }
 
                             @Override
                             public V setValue(V value) {
-                                return entry.setValue(value);
+                                // A removed mapping must stay removed, even while its entry is held.
+                                getMap().replace(entry.getKey(), value);
+                                V previous = currentValue;
+                                currentValue = value;
+                                return previous;
                             }
                         };
                     }

@@ -33,6 +33,7 @@ class WeakIdentityMapViewsTest {
         assertTrue(keys.hasNext());
         keys.remove();
         assertThrows(IllegalStateException.class, keys::remove);
+        assertEquals(1, map.size());
         assertNull(map.get(first));
         assertNotNull(map.get(keys.next()));
     }
@@ -58,4 +59,26 @@ class WeakIdentityMapViewsTest {
         assertFalse(map.keySet().remove(other));
         assertTrue(map.containsKey(key));
     }
+    @Test
+    void detachedEntryRetainsItsValueWithoutRestoringAMapping() {
+        Object key = new Object();
+        map.put(key, 1);
+        Map.Entry<Object, Integer> entry = map.entrySet().iterator().next();
+        assertEquals(Integer.valueOf(1), map.remove(key));
+
+        assertEquals(Integer.valueOf(1), entry.setValue(2));
+        assertEquals(Integer.valueOf(2), entry.getValue());
+        assertFalse(map.containsKey(key));
+        assertEquals(0, map.size());
+    }
+
+    @Test
+    void removingTheIdenticalKeyThroughTheViewRemovesItsMapping() {
+        Object key = new Object();
+        map.put(key, 1);
+        assertTrue(map.keySet().remove(key));
+        assertFalse(map.keySet().remove(key));
+        assertEquals(0, map.size());
+    }
+
 }
