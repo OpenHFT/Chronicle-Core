@@ -3,6 +3,12 @@
  */
 package net.openhft.chronicle.core.time;
 
+/**
+ * These conversions infer the source unit from magnitude, starting at {@link #EPOCH_MILLIS}
+ * (1970-04-17T18:02:52.037Z) for milliseconds and scaling by 1,000 for microseconds and nanoseconds.
+ * Early epoch values and durations can be ambiguous. Use {@link java.util.concurrent.TimeUnit}
+ * when the source unit is known.
+ */
 public final class LongTime {
     private LongTime() {
     }
