@@ -33,9 +33,15 @@ public enum PosixTimeProvider implements TimeProvider {
      * Returns the current time in microseconds.
      * <p>
      * This method provides microsecond precision by dividing the nanosecond value by 1000.
+     * <p>
+     * {@link TimeProvider} documents {@link IllegalStateException} (retained in this method's
+     * {@code throws} clause for compatibility), whereas this implementation propagates the
+     * underlying POSIX provider exceptions listed below instead.
      *
      * @return the current time in microseconds since the Unix epoch
-     * @throws IllegalStateException if the time cannot be determined or converted
+     * @throws IllegalStateException                   declared by the interface contract; not thrown directly by this provider
+     * @throws IllegalArgumentException                if the Unix JNR provider reports a failed native clock call
+     * @throws net.openhft.posix.PosixRuntimeException if the selected provider reports a missing POSIX implementation
      */
     @Override
     public long currentTimeMicros() throws IllegalStateException {
@@ -48,9 +54,13 @@ public enum PosixTimeProvider implements TimeProvider {
      * This method directly calls the native {@code clock_gettime} function, providing
      * highly precise and accurate nanosecond resolution time. It uses {@link ClockId#CLOCK_REALTIME}
      * for fetching the current time.
+     * <p>
+     * {@link TimeProvider} documents {@link IllegalStateException}, whereas this implementation
+     * propagates the underlying POSIX provider exceptions listed below instead.
      *
      * @return the current time in nanoseconds since the Unix epoch
-     * @throws IllegalStateException if the native call fails
+     * @throws IllegalArgumentException                if the Unix JNR provider reports a failed native clock call
+     * @throws net.openhft.posix.PosixRuntimeException if the selected provider reports a missing POSIX implementation
      */
     @Override
     public long currentTimeNanos() {
