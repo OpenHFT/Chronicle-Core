@@ -16,7 +16,6 @@ import java.lang.reflect.Array;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 
-import static java.lang.Character.toLowerCase;
 
 /**
  * A utility class that provides a collection of static methods for advanced string manipulation.
@@ -173,6 +172,7 @@ public final class StringUtils {
 
     /**
      * Checks if the given {@link CharSequence} ends with the specified string, in a case-insensitive way.
+     * Compares UTF-16 code units individually using the case fold for BMP characters.
      *
      * @param source   the {@link CharSequence} to be checked.
      * @param endsWith the string to check if the {@link CharSequence} ends with.
@@ -182,8 +182,8 @@ public final class StringUtils {
                                    @NotNull final String endsWith) {
         if (endsWith.length() > source.length()) return false;
         for (int i = 1; i <= endsWith.length(); i++) {
-            if (toLowerCase(charAt(source, source.length() - i)) !=
-                    toLowerCase(endsWith.charAt(endsWith.length() - i))) {
+            if (!charEqualsIgnoreCase(charAt(source, source.length() - i),
+                    endsWith.charAt(endsWith.length() - i))) {
                 return false;
             }
         }
@@ -193,6 +193,7 @@ public final class StringUtils {
 
     /**
      * Checks if the given {@link CharSequence} starts with the specified string, in a case-insensitive way.
+     * Compares UTF-16 code units individually using the case fold for BMP characters.
      *
      * @param source     the {@link CharSequence} to be checked.
      * @param startsWith the string to check if the {@link CharSequence} starts with.
@@ -202,7 +203,7 @@ public final class StringUtils {
                                      @NotNull final String startsWith) {
         if (startsWith.length() > source.length()) return false;
         for (int i = 0; i < startsWith.length(); i++) {
-            if (toLowerCase(charAt(source, i)) != toLowerCase(startsWith.charAt(i))) {
+            if (!charEqualsIgnoreCase(charAt(source, i), startsWith.charAt(i))) {
                 return false;
             }
         }
@@ -238,6 +239,18 @@ public final class StringUtils {
         return s.charAt(i);
     }
 
+    /**
+     * Folds a single UTF-16 code unit to uppercase and then lowercase.
+     * Surrogate code units retain their original values.
+     */
+    private static boolean charEqualsIgnoreCase(char c1, char c2) {
+        if (c1 == c2)
+            return true;
+        char u1 = Character.toUpperCase(c1);
+        char u2 = Character.toUpperCase(c2);
+        return u1 == u2 || Character.toLowerCase(u1) == Character.toLowerCase(u2);
+    }
+
     public static char[] extractChars(StringBuilder sb) {
         if (Bootstrap.isJava9Plus()) {
             final char[] data = new char[sb.length()];
@@ -265,21 +278,18 @@ public final class StringUtils {
     }
 
     /**
-     * Compares two {@link CharSequence}s1 for equality ignoring case considerations.
+     * Compares two character sequences for equality ignoring case.
+     * Compares UTF-16 code units individually. A supplementary character matches its exact surrogate pair.
      *
      * @param s1  the first {@link CharSequence} to be compared.
      * @param s2 the second {@link CharSequence} to be compared.
-     * @return {@code true} if the {@link CharSequence}s1 are equal irrespective of case, {@code false} otherwise.
+     * @return {@code true} if the character sequences are equal irrespective of case, {@code false} otherwise.
      */
     public static boolean equalsCaseIgnore(@Nullable CharSequence s1, @NotNull CharSequence s2) {
         if (s1 == null) return false;
         if (s1.length() != s2.length()) return false;
         for (int i = 0; i < s2.length(); i++) {
-            char c1 = charAt(s1, i);
-            char c2 = charAt(s2, i);
-            if (c1 == c2)
-                continue;
-            if (Character.toLowerCase(c1) != Character.toLowerCase(c2))
+            if (!charEqualsIgnoreCase(charAt(s1, i), charAt(s2, i)))
                 return false;
         }
         return true;
