@@ -744,7 +744,8 @@ public final class ObjectUtils {
      * Converts a string to a Boolean.
      *
      * @param s The string to be converted.
-     * @return Boolean.TRUE if the string is "true", Boolean.FALSE if the string is "false", null otherwise.
+     * @return {@code null} for null or blank text, {@code true} for a recognised true token,
+     *         and {@code false} for other nonblank text
      */
     @Nullable
     public static Boolean toBoolean(@Nullable String s) {
