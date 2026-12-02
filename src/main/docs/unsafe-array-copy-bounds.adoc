@@ -43,3 +43,13 @@ even if the application later uses `-ea`.
 An assertions-enabled build run with `-da` also omits the checks at runtime.
 Invalid inputs in either unchecked mode violate the caller's precondition and can corrupt memory.
 This does not weaken the separate checked contracts of `readBytes` and `writeBytes` above.
+
+== Other low-level array accessors
+
+The same caller-validated contract and `assertions`-profile checks apply to the remaining `UnsafeMemory`
+array accessors: `copyMemory(byte[], int, long, int)`, `copyMemory(long, Object, long, int)` with a `byte[]`
+destination, `is7Bit(byte[] | char[], int, int)`, the static `putInt(byte[], int, int)` and
+`unsafePutLong`/`unsafePutInt`/`unsafePutByte(byte[], int, ...)` writers, and `partialRead`/`partialWrite`.
+The partial accessors accept lengths 0 to 8 only.
+Their assertions compare the offset with `array.length - (long) length` after rejecting negative inputs,
+so wrapped offsets are rejected. The default build compiles them out.

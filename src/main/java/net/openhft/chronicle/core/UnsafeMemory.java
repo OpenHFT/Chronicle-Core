@@ -143,6 +143,11 @@ public class UnsafeMemory implements Memory {
 
     /**
      * Puts an integer value into the byte array at the specified offset.
+     * No bounds check is performed in the default build: the caller must ensure
+     * {@code 0 <= offset <= bytes.length - 4}, otherwise memory outside the array,
+     * including its header or a neighbouring object, is overwritten.
+     * Bounds assertions are compiled in by the {@code assertions} Maven profile
+     * and run only when Java assertions are enabled.
      *
      * @param bytes  the byte array.
      * @param offset the offset at which to insert the value.
@@ -150,7 +155,7 @@ public class UnsafeMemory implements Memory {
      */
     public static void putInt(byte[] bytes, int offset, int value) {
         assert SKIP_ASSERTIONS || bytes != null;
-        assert SKIP_ASSERTIONS || offset + Integer.BYTES <= bytes.length;
+        assert SKIP_ASSERTIONS || (offset >= 0 && offset <= bytes.length - (long) Integer.BYTES) : "Slice exceeds array";
         UNSAFE.putInt(bytes, ARRAY_BYTE_BASE_OFFSET + offset, value);
     }
 
@@ -240,6 +245,10 @@ public class UnsafeMemory implements Memory {
 
     /**
      * Puts the provided {@code value} into the provided {@code bytes} array at the provided byte {@code offset}.
+     * No bounds check is performed in the default build: the caller must ensure
+     * {@code 0 <= offset <= bytes.length - 8}, otherwise memory outside the array is overwritten.
+     * Bounds assertions are compiled in by the {@code assertions} Maven profile
+     * and run only when Java assertions are enabled.
      *
      * @param bytes  non-null byte array.
      * @param offset in the provided bytes where the value is written
@@ -247,12 +256,16 @@ public class UnsafeMemory implements Memory {
      */
     public static void unsafePutLong(byte[] bytes, int offset, long value) {
         assert SKIP_ASSERTIONS || bytes != null;
-        assert SKIP_ASSERTIONS || offset + Long.BYTES <= bytes.length;
+        assert SKIP_ASSERTIONS || (offset >= 0 && offset <= bytes.length - (long) Long.BYTES) : "Slice exceeds array";
         UNSAFE.putLong(bytes, ARRAY_BYTE_BASE_OFFSET + offset, value);
     }
 
     /**
      * Puts the provided {@code value} into the provided {@code bytes} array at the provided byte {@code offset}.
+     * No bounds check is performed in the default build: the caller must ensure
+     * {@code 0 <= offset <= bytes.length - 4}, otherwise memory outside the array is overwritten.
+     * Bounds assertions are compiled in by the {@code assertions} Maven profile
+     * and run only when Java assertions are enabled.
      *
      * @param bytes  non-null byte array.
      * @param offset in the provided bytes where the value is written
@@ -260,12 +273,16 @@ public class UnsafeMemory implements Memory {
      */
     public static void unsafePutInt(byte[] bytes, int offset, int value) {
         assert SKIP_ASSERTIONS || bytes != null;
-        assert SKIP_ASSERTIONS || offset + Integer.BYTES <= bytes.length;
+        assert SKIP_ASSERTIONS || (offset >= 0 && offset <= bytes.length - (long) Integer.BYTES) : "Slice exceeds array";
         UNSAFE.putInt(bytes, ARRAY_BYTE_BASE_OFFSET + offset, value);
     }
 
     /**
      * Puts the provided {@code value} into the provided {@code bytes} array at the provided byte {@code offset}.
+     * No bounds check is performed in the default build: the caller must ensure
+     * {@code 0 <= offset <= bytes.length - 1}, otherwise memory outside the array is overwritten.
+     * Bounds assertions are compiled in by the {@code assertions} Maven profile
+     * and run only when Java assertions are enabled.
      *
      * @param bytes  non-null byte array.
      * @param offset in the provided bytes where the value is written
@@ -273,7 +290,7 @@ public class UnsafeMemory implements Memory {
      */
     public static void unsafePutByte(byte[] bytes, int offset, byte value) {
         assert SKIP_ASSERTIONS || bytes != null;
-        assert SKIP_ASSERTIONS || offset + Byte.BYTES <= bytes.length;
+        assert SKIP_ASSERTIONS || (offset >= 0 && offset <= bytes.length - (long) Byte.BYTES) : "Slice exceeds array";
         UNSAFE.putByte(bytes, ARRAY_BYTE_BASE_OFFSET + offset, value);
     }
 
@@ -1030,6 +1047,9 @@ public class UnsafeMemory implements Memory {
 
     /**
      * Copies memory from a byte array to a given memory address.
+     * The caller must validate the slice; this low-level method does not check it in the default build.
+     * Bounds assertions are compiled in by the {@code assertions} Maven profile
+     * and run only when Java assertions are enabled.
      *
      * @param src         source byte array.
      * @param srcOffset   offset of the source array from where to start copying.
@@ -1038,6 +1058,10 @@ public class UnsafeMemory implements Memory {
      */
     @Override
     public void copyMemory(byte[] src, int srcOffset, long destAddress, int length) {
+        assert SKIP_ASSERTIONS || src != null;
+        assert SKIP_ASSERTIONS || srcOffset >= 0;
+        assert SKIP_ASSERTIONS || length >= 0;
+        assert SKIP_ASSERTIONS || srcOffset <= src.length - (long) length : "Source slice exceeds array";
         final long offset2 = ARRAY_BYTE_BASE_OFFSET + srcOffset;
         copyMemory(src, offset2, destAddress, length);
     }
@@ -1189,6 +1213,9 @@ public class UnsafeMemory implements Memory {
 
     /**
      * Copies memory from a given memory address to an object.
+     * The caller must validate the destination range; this low-level method does not check it in the default build.
+     * When {@code dest} is a {@code byte[]}, bounds assertions are compiled in by the {@code assertions}
+     * Maven profile and run only when Java assertions are enabled.
      *
      * @param srcAddress source memory address.
      * @param dest       destination object.
@@ -1200,6 +1227,9 @@ public class UnsafeMemory implements Memory {
         assert SKIP_ASSERTIONS || srcAddress > 0;
         assert SKIP_ASSERTIONS || destOffset > 0;
         assert SKIP_ASSERTIONS || length >= 0;
+        assert SKIP_ASSERTIONS || !(dest instanceof byte[])
+                || (destOffset >= ARRAY_BYTE_BASE_OFFSET
+                && destOffset - ARRAY_BYTE_BASE_OFFSET <= ((byte[]) dest).length - (long) length) : "Destination slice exceeds array";
         long start = length > 128 << 10 ? System.nanoTime() : 0;
         copyMemoryLoop(null, srcAddress, dest, destOffset, length);
         if (length > 128 << 10) {
@@ -1294,7 +1324,10 @@ public class UnsafeMemory implements Memory {
     /**
      * Reads a portion of the given byte array starting from a given offset for a specified length.
      * Length determines the number of bytes to be read and also the interpretation of the read value (byte, short, int, or long).
-     * If length is not a standard size (1, 2, 4, or 8), a combination of reads will be performed.
+     * Lengths 3, 5, 6 and 7 are composed of smaller reads. The length must be in the range 0 to 8 and
+     * {@code 0 <= offset <= bytes.length - length}; other values are undefined and may access memory outside the array.
+     * The caller must validate them; bounds assertions are compiled in by the {@code assertions} Maven profile
+     * and run only when Java assertions are enabled.
      *
      * @param bytes  the byte array to read from.
      * @param offset the offset from which to start reading.
@@ -1304,7 +1337,9 @@ public class UnsafeMemory implements Memory {
     @Override
     public long partialRead(byte[] bytes, int offset, int length) {
         assert SKIP_ASSERTIONS || bytes != null;
-        assert SKIP_ASSERTIONS || offset + length <= bytes.length;
+        assert SKIP_ASSERTIONS || offset >= 0;
+        assert SKIP_ASSERTIONS || (length >= 0 && length <= Long.BYTES);
+        assert SKIP_ASSERTIONS || offset <= bytes.length - (long) length : "Slice exceeds array";
         switch (length) {
             case 8:
                 return UNSAFE.getLong(bytes, ARRAY_BYTE_BASE_OFFSET + offset);
@@ -1343,7 +1378,8 @@ public class UnsafeMemory implements Memory {
     /**
      * Reads a portion of memory from a given address for a specified length.
      * Length determines the number of bytes to be read and also the interpretation of the read value (byte, short, int, or long).
-     * If length is not a standard size (1, 2, 4, or 8), a combination of reads will be performed.
+     * Lengths 3, 5, 6 and 7 are composed of smaller reads. The length must be in the range 0 to 8;
+     * other values are undefined. The caller must validate it and the address range.
      *
      * @param addr   the address from which to read.
      * @param length the number of bytes to read.
@@ -1352,7 +1388,7 @@ public class UnsafeMemory implements Memory {
     @Override
     public long partialRead(long addr, int length) {
         assert SKIP_ASSERTIONS || addr > 0;
-        assert SKIP_ASSERTIONS || length >= 0;
+        assert SKIP_ASSERTIONS || (length >= 0 && length <= Long.BYTES);
         switch (length) {
             case 8:
                 return UNSAFE.getLong(addr);
@@ -1391,7 +1427,10 @@ public class UnsafeMemory implements Memory {
     /**
      * Writes a long value to a portion of the given byte array starting from a given offset for a specified length.
      * Length determines the number of bytes to be written and also the interpretation of the value to be written (byte, short, int, or long).
-     * If length is not a standard size (1, 2, 4, or 8), a combination of writes will be performed.
+     * Lengths 3, 5, 6 and 7 are composed of smaller writes. The length must be in the range 0 to 8 and
+     * {@code 0 <= offset <= bytes.length - length}; other values are undefined and may access memory outside the array.
+     * The caller must validate them; bounds assertions are compiled in by the {@code assertions} Maven profile
+     * and run only when Java assertions are enabled.
      *
      * @param bytes  the byte array to write to.
      * @param offset the offset from which to start writing.
@@ -1402,7 +1441,8 @@ public class UnsafeMemory implements Memory {
     public void partialWrite(byte[] bytes, int offset, long value, int length) {
         assert SKIP_ASSERTIONS || bytes != null;
         assert SKIP_ASSERTIONS || offset >= 0;
-        assert SKIP_ASSERTIONS || length >= 0;
+        assert SKIP_ASSERTIONS || (length >= 0 && length <= Long.BYTES);
+        assert SKIP_ASSERTIONS || offset <= bytes.length - (long) length : "Slice exceeds array";
         switch (length) {
             case 8:
                 UNSAFE.putLong(bytes, ARRAY_BYTE_BASE_OFFSET + offset, value);
@@ -1439,7 +1479,8 @@ public class UnsafeMemory implements Memory {
     /**
      * Writes a long value to a portion of memory at a given address for a specified length.
      * Length determines the number of bytes to be written and also the interpretation of the value to be written (byte, short, int, or long).
-     * If length is not a standard size (1, 2, 4, or 8), a combination of writes will be performed.
+     * Lengths 3, 5, 6 and 7 are composed of smaller writes. The length must be in the range 0 to 8;
+     * other values are undefined. The caller must validate it and the address range.
      *
      * @param addr   the address to write to.
      * @param value  the value to be written.
@@ -1448,7 +1489,7 @@ public class UnsafeMemory implements Memory {
     @Override
     public void partialWrite(long addr, long value, int length) {
         assert SKIP_ASSERTIONS || addr > 0;
-        assert SKIP_ASSERTIONS || length >= 0;
+        assert SKIP_ASSERTIONS || (length >= 0 && length <= Long.BYTES);
         switch (length) {
             case 8:
                 UNSAFE.putLong(addr, value);
@@ -1484,6 +1525,9 @@ public class UnsafeMemory implements Memory {
 
     /**
      * Checks if a range of bytes in the provided byte array contains only 7-bit ASCII characters.
+     * The caller must validate the slice; this low-level method does not check it in the default build.
+     * Bounds assertions are compiled in by the {@code assertions} Maven profile
+     * and run only when Java assertions are enabled.
      *
      * @param bytes  the byte array to check.
      * @param offset the starting index of the range to check.
@@ -1495,6 +1539,7 @@ public class UnsafeMemory implements Memory {
         assert SKIP_ASSERTIONS || bytes != null;
         assert SKIP_ASSERTIONS || offset >= 0;
         assert SKIP_ASSERTIONS || length >= 0;
+        assert SKIP_ASSERTIONS || offset <= bytes.length - (long) length : "Slice exceeds array";
         final long offset2 = offset + ARRAY_BYTE_BASE_OFFSET;
         int i = 0;
         for (; i < length - 7; i += 8)
@@ -1519,6 +1564,9 @@ public class UnsafeMemory implements Memory {
 
     /**
      * Checks if a range of characters in the provided character array contains only 7-bit ASCII characters.
+     * The caller must validate the slice; this low-level method does not check it in the default build.
+     * Bounds assertions are compiled in by the {@code assertions} Maven profile
+     * and run only when Java assertions are enabled.
      *
      * @param chars  the character array to check.
      * @param offset the starting index of the range to check.
@@ -1530,6 +1578,7 @@ public class UnsafeMemory implements Memory {
         assert SKIP_ASSERTIONS || chars != null;
         assert SKIP_ASSERTIONS || offset >= 0;
         assert SKIP_ASSERTIONS || length >= 0;
+        assert SKIP_ASSERTIONS || offset <= chars.length - (long) length : "Slice exceeds array";
         final long offset2 = offset * 2L + ARRAY_CHAR_BASE_OFFSET;
         int i = 0;
         for (; i < length - 3; i += 4)
