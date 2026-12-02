@@ -45,6 +45,7 @@ class NativeMappingClassLoaderTest extends CoreTestCommon {
         try {
             List<String> command = new ArrayList<>();
             command.add(new File(System.getProperty("java.home"), "bin/java").getPath());
+            Collections.addAll(command, "-Xms32m", "-Xmx512m");
             for (String argument : ManagementFactory.getRuntimeMXBean().getInputArguments())
                 if (argument.startsWith("--add-opens") || argument.startsWith("--add-exports"))
                     command.add(argument);
@@ -60,7 +61,7 @@ class NativeMappingClassLoaderTest extends CoreTestCommon {
                 child.waitFor(10, TimeUnit.SECONDS);
             }
             String output = new String(Files.readAllBytes(log), StandardCharsets.UTF_8);
-            assertTrue(exited, output);
+            assertTrue(exited, "Mapping child timed out: " + command + "\n" + output);
             assertEquals(0, child.exitValue(), output);
             assertTrue(output.contains("MAPPED AND UNMAPPED"), output);
         } finally {
@@ -80,6 +81,7 @@ class NativeMappingClassLoaderTest extends CoreTestCommon {
 
     public static class Child {
         public static void main(String[] args) throws Exception {
+            System.out.println("STARTING " + args[0] + "; max heap=" + Runtime.getRuntime().maxMemory());
             if ("unset".equals(args[2]))
                 System.clearProperty("chronicle.core.useCoreMappingLoader");
             Thread thread = Thread.currentThread();
@@ -98,7 +100,9 @@ class NativeMappingClassLoaderTest extends CoreTestCommon {
                     thread.setContextClassLoader(null);
                 int size = OS.pageSize();
                 file.setLength(size);
+                System.out.println("MAPPING " + size + " bytes");
                 long address = OS.map(file.getChannel(), FileChannel.MapMode.READ_WRITE, 0, size);
+                System.out.println("MAPPED");
                 try {
                     OS.memory().writeLong(address, 42L);
                     if (OS.memory().readLong(address) != 42L)
@@ -106,6 +110,7 @@ class NativeMappingClassLoaderTest extends CoreTestCommon {
                     if ("unmap".equals(args[0]))
                         thread.setContextClassLoader(null);
                 } finally {
+                    System.out.println("UNMAPPING");
                     OS.unmap(address, size);
                 }
                 if ("ordinary".equals(args[0]) && Jvm.isJava20Plus()
