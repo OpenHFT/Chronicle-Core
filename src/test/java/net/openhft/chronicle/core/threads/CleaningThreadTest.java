@@ -57,4 +57,41 @@ class CleaningThreadTest extends CoreTestCommon {
             Affinity.setAffinity(affinity);
         }
     }
+
+    @Test
+    void pinnedParentKeepsReservationWithEitherResetPolicy() throws Exception {
+        final String key = "chronicle.cleaningThread.excludeReservedCpus";
+        final String previous = System.getProperty(key);
+        final BitSet base = AffinityLock.BASE_AFFINITY;
+        assumeTrue(OS.isLinux() && base.cardinality() >= 2);
+        int cpu = base.nextSetBit(1);
+        try (AffinityLock owner = AffinityLock.acquireLock(new int[]{cpu})) {
+            assumeTrue(owner.isBound());
+            BitSet pinned = Affinity.getAffinity();
+            for (boolean enabled : new boolean[]{false, true}) {
+                System.setProperty(key, Boolean.toString(enabled));
+                BitSet expected = (BitSet) base.clone();
+                if (enabled) {
+                    try {
+                        Affinity.class.getMethod("clearInheritedAffinity");
+                        expected.clear(cpu);
+                    } catch (NoSuchMethodException olderAffinity) {
+                        // Older Affinity uses the original base-mask reset.
+                        expectException("The installed Affinity version cannot exclude reserved CPUs");
+                    }
+                }
+                BitSet[] childMask = {null};
+                CleaningThread child = new CleaningThread(() -> childMask[0] = Affinity.getAffinity());
+                child.start();
+                child.join();
+                assertEquals(expected, childMask[0]);
+                assertEquals(pinned, Affinity.getAffinity());
+            }
+        } finally {
+            if (previous == null)
+                System.clearProperty(key);
+            else
+                System.setProperty(key, previous);
+        }
+    }
 }
