@@ -36,6 +36,9 @@ import static net.openhft.chronicle.core.util.ObjectUtils.requireNonNull;
  * Therefore, appropriate methods have been introduced to deal with these implementation-specific details,
  * thereby offering a uniform interface for memory operations irrespective of the Java version.
  *
+ * The array copy, partial-access and ASCII slice methods document caller-validated ranges.
+ * Their optional range diagnostics require the {@code assertions} Maven profile and enabled JVM assertions.
+ *
  * @see UnsafeMemory.ARMMemory
  */
 @SuppressWarnings({"unchecked", "java:S1191", "java:S4144", "java:S3011", "RedundantSuppression"})
@@ -146,8 +149,6 @@ public class UnsafeMemory implements Memory {
      * No bounds check is performed in the default build: the caller must ensure
      * {@code 0 <= offset <= bytes.length - 4}, otherwise memory outside the array,
      * including its header or a neighbouring object, is overwritten.
-     * Bounds assertions are compiled in by the {@code assertions} Maven profile
-     * and run only when Java assertions are enabled.
      *
      * @param bytes  the byte array.
      * @param offset the offset at which to insert the value.
@@ -247,8 +248,6 @@ public class UnsafeMemory implements Memory {
      * Puts the provided {@code value} into the provided {@code bytes} array at the provided byte {@code offset}.
      * No bounds check is performed in the default build: the caller must ensure
      * {@code 0 <= offset <= bytes.length - 8}, otherwise memory outside the array is overwritten.
-     * Bounds assertions are compiled in by the {@code assertions} Maven profile
-     * and run only when Java assertions are enabled.
      *
      * @param bytes  non-null byte array.
      * @param offset in the provided bytes where the value is written
@@ -264,8 +263,6 @@ public class UnsafeMemory implements Memory {
      * Puts the provided {@code value} into the provided {@code bytes} array at the provided byte {@code offset}.
      * No bounds check is performed in the default build: the caller must ensure
      * {@code 0 <= offset <= bytes.length - 4}, otherwise memory outside the array is overwritten.
-     * Bounds assertions are compiled in by the {@code assertions} Maven profile
-     * and run only when Java assertions are enabled.
      *
      * @param bytes  non-null byte array.
      * @param offset in the provided bytes where the value is written
@@ -281,8 +278,6 @@ public class UnsafeMemory implements Memory {
      * Puts the provided {@code value} into the provided {@code bytes} array at the provided byte {@code offset}.
      * No bounds check is performed in the default build: the caller must ensure
      * {@code 0 <= offset <= bytes.length - 1}, otherwise memory outside the array is overwritten.
-     * Bounds assertions are compiled in by the {@code assertions} Maven profile
-     * and run only when Java assertions are enabled.
      *
      * @param bytes  non-null byte array.
      * @param offset in the provided bytes where the value is written
@@ -1048,8 +1043,6 @@ public class UnsafeMemory implements Memory {
     /**
      * Copies memory from a byte array to a given memory address.
      * The caller must validate the slice; this low-level method does not check it in the default build.
-     * Bounds assertions are compiled in by the {@code assertions} Maven profile
-     * and run only when Java assertions are enabled.
      *
      * @param src         source byte array.
      * @param srcOffset   offset of the source array from where to start copying.
@@ -1089,9 +1082,7 @@ public class UnsafeMemory implements Memory {
      * Copies memory from one byte array to another.
      * The caller must supply non-null arrays and valid, non-negative slices;
      * this low-level method does not validate them in the default build.
-     * Bounds assertions are compiled in by the {@code assertions} Maven profile
-     * and run only when Java assertions are enabled. Use {@link System#arraycopy}
-     * when checked array copying is required.
+     * Use {@link System#arraycopy} when checked array copying is required.
      *
      * @param src        source byte array.
      * @param srcOffset  offset of the source array from where to start copying.
@@ -1214,8 +1205,6 @@ public class UnsafeMemory implements Memory {
     /**
      * Copies memory from a given memory address to an object.
      * The caller must validate the destination range; this low-level method does not check it in the default build.
-     * When {@code dest} is a {@code byte[]}, bounds assertions are compiled in by the {@code assertions}
-     * Maven profile and run only when Java assertions are enabled.
      *
      * @param srcAddress source memory address.
      * @param dest       destination object.
@@ -1326,8 +1315,6 @@ public class UnsafeMemory implements Memory {
      * Length determines the number of bytes to be read and also the interpretation of the read value (byte, short, int, or long).
      * Lengths 3, 5, 6 and 7 are composed of smaller reads. The length must be in the range 0 to 8 and
      * {@code 0 <= offset <= bytes.length - length}; other values are undefined and may access memory outside the array.
-     * The caller must validate them; bounds assertions are compiled in by the {@code assertions} Maven profile
-     * and run only when Java assertions are enabled.
      *
      * @param bytes  the byte array to read from.
      * @param offset the offset from which to start reading.
@@ -1429,8 +1416,6 @@ public class UnsafeMemory implements Memory {
      * Length determines the number of bytes to be written and also the interpretation of the value to be written (byte, short, int, or long).
      * Lengths 3, 5, 6 and 7 are composed of smaller writes. The length must be in the range 0 to 8 and
      * {@code 0 <= offset <= bytes.length - length}; other values are undefined and may access memory outside the array.
-     * The caller must validate them; bounds assertions are compiled in by the {@code assertions} Maven profile
-     * and run only when Java assertions are enabled.
      *
      * @param bytes  the byte array to write to.
      * @param offset the offset from which to start writing.
@@ -1526,8 +1511,6 @@ public class UnsafeMemory implements Memory {
     /**
      * Checks if a range of bytes in the provided byte array contains only 7-bit ASCII characters.
      * The caller must validate the slice; this low-level method does not check it in the default build.
-     * Bounds assertions are compiled in by the {@code assertions} Maven profile
-     * and run only when Java assertions are enabled.
      *
      * @param bytes  the byte array to check.
      * @param offset the starting index of the range to check.
@@ -1565,8 +1548,6 @@ public class UnsafeMemory implements Memory {
     /**
      * Checks if a range of characters in the provided character array contains only 7-bit ASCII characters.
      * The caller must validate the slice; this low-level method does not check it in the default build.
-     * Bounds assertions are compiled in by the {@code assertions} Maven profile
-     * and run only when Java assertions are enabled.
      *
      * @param chars  the character array to check.
      * @param offset the starting index of the range to check.
