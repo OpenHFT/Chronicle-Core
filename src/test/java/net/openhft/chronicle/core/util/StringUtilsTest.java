@@ -33,6 +33,28 @@ class StringUtilsTest extends CoreTestCommon {
         assertEquals("te", sb.toString());
     }
 
+    @Test
+    void setCountPublishesAPreparedPrefixWithinCapacity() {
+        StringBuilder builder = new StringBuilder(32);
+        builder.append("price");
+        int capacity = builder.capacity();
+        StringUtils.setCount(builder, 3);
+        assertEquals("pri", builder.toString());
+        builder.append("nt");
+        assertEquals("print", builder.toString());
+        assertEquals(capacity, builder.capacity());
+    }
+
+    @Test
+    void aCompleteRefillReplacesTheContentsOfAReusedBuilder() {
+        StringBuilder builder = new StringBuilder("\u20acx");
+        StringUtils.setLength(builder, 3);
+        builder.setCharAt(0, 'A');
+        builder.setCharAt(1, 'B');
+        builder.setCharAt(2, 'C');
+        assertEquals("ABC", builder.toString());
+    }
+
     /**
      * Reproducer: after {@code setLength}, the 8-bit fast-fill pattern (write raw bytes into
      * {@link StringUtils#extractBytes(StringBuilder)}) must address the right bytes even when the
