@@ -28,3 +28,18 @@ it is not required for these runtime checks.
 
 This is a behavioural extraction from https://github.com/OpenHFT/Chronicle-Core/pull/846[PR #846],
 not adoption of its annotation or scanner-comment scheme.
+
+== Low-level array copying (CORE-110)
+
+`UnsafeMemory.copyMemory(byte[], int, byte[], int, int)` is a caller-validated primitive.
+Both arrays must be non-null, offsets and length non-negative, and each slice must fit its array.
+Validate once at the caller's API boundary before entering this copy path.
+Use `System.arraycopy` when checked array copying is required.
+
+The `assertions` Maven profile compiles in source and destination bounds assertions;
+run that build with `-ea` to detect invalid slices before copying.
+The default build uses `assertions-disabled`, so these assertions are removed at compilation,
+even if the application later uses `-ea`.
+An assertions-enabled build run with `-da` also omits the checks at runtime.
+Invalid inputs in either unchecked mode violate the caller's precondition and can corrupt memory.
+This does not weaken the separate checked contracts of `readBytes` and `writeBytes` above.

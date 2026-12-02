@@ -1063,6 +1063,11 @@ public class UnsafeMemory implements Memory {
 
     /**
      * Copies memory from one byte array to another.
+     * The caller must supply non-null arrays and valid, non-negative slices;
+     * this low-level method does not validate them in the default build.
+     * Bounds assertions are compiled in by the {@code assertions} Maven profile
+     * and run only when Java assertions are enabled. Use {@link System#arraycopy}
+     * when checked array copying is required.
      *
      * @param src        source byte array.
      * @param srcOffset  offset of the source array from where to start copying.
@@ -1076,6 +1081,8 @@ public class UnsafeMemory implements Memory {
         assert SKIP_ASSERTIONS || dest != null;
         assert SKIP_ASSERTIONS || destOffset >= 0;
         assert SKIP_ASSERTIONS || length >= 0;
+        assert SKIP_ASSERTIONS || srcOffset <= src.length - (long) length : "Source slice exceeds array";
+        assert SKIP_ASSERTIONS || destOffset <= dest.length - (long) length : "Destination slice exceeds array";
         final long offsetB = ARRAY_BYTE_BASE_OFFSET + srcOffset;
         final long offset2B = ARRAY_BYTE_BASE_OFFSET + destOffset;
         if (length < UNSAFE_COPY_THRESHOLD) {
