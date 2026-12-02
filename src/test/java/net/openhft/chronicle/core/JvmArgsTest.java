@@ -28,6 +28,7 @@ class JvmArgsTest {
 
     public static class Startup {
         public static void main(String[] args) {
+            System.out.println("STARTING Jvm; max heap=" + Runtime.getRuntime().maxMemory());
             System.out.println("READY " + Jvm.majorVersion());
         }
     }
@@ -129,6 +130,8 @@ class JvmArgsTest {
         Path log = directory.resolve("result.log");
         List<String> command = new ArrayList<>();
         command.add(Paths.get(System.getProperty("java.home"), "bin", "java").toString());
+        // These probes deliberately discard inherited JVM options, including the CI heap limit.
+        command.addAll(Arrays.asList("-Xms32m", "-Xmx512m"));
         command.addAll(Arrays.asList(flags));
         // Exclude slf4j-simple: diagnostics must work with no provider.
         StringBuilder cp = new StringBuilder();
@@ -167,7 +170,8 @@ class JvmArgsTest {
         Process process = null;
         try {
             process = builder.start();
-            assertTrue(process.waitFor(60, TimeUnit.SECONDS), "Compiler probe child timed out");
+            assertTrue(process.waitFor(60, TimeUnit.SECONDS),
+                    () -> "Compiler probe child timed out: " + command + "\n" + readOutput(log));
             return new Result(process.exitValue(), new String(Files.readAllBytes(log), StandardCharsets.UTF_8));
         } finally {
             if (process != null && process.isAlive()) {
@@ -177,6 +181,14 @@ class JvmArgsTest {
             Files.deleteIfExists(log);
             Files.deleteIfExists(jar);
             Files.deleteIfExists(directory);
+        }
+    }
+
+    private static String readOutput(Path log) {
+        try {
+            return new String(Files.readAllBytes(log), StandardCharsets.UTF_8);
+        } catch (java.io.IOException e) {
+            return "Could not read child output: " + e;
         }
     }
 
