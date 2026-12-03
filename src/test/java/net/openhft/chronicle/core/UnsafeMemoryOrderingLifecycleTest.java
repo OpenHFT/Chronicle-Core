@@ -31,7 +31,8 @@ class UnsafeMemoryOrderingLifecycleTest {
     }
 
     private static void runControl(String mode) throws InterruptedException {
-        Process process = JavaProcessBuilder.create(LifecycleMain.class).withProgramArguments(mode).start();
+        Process process = JavaProcessBuilder.create(LifecycleMain.class)
+                .withJvmArguments("-Xms32m", "-Xmx128m").withProgramArguments(mode).start();
         try {
             assertTrue(process.waitFor(30, TimeUnit.SECONDS), "Native-memory ownership control timed out: " + mode);
             assertEquals(0, process.exitValue(), JavaProcessBuilder.getProcessStdErr(process));
