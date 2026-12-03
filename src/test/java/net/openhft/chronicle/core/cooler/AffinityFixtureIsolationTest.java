@@ -34,6 +34,7 @@ class AffinityFixtureIsolationTest {
         assumeFalse(OS.isMacOSX(), "macOS does not support thread affinity");
         assumeTrue(Runtime.getRuntime().availableProcessors() >= 2);
         Process process = JavaProcessBuilder.create(AffinityProbe.class)
+                .withJvmArguments("-Xms32m", "-Xmx128m")
                 .withProgramArguments(scenario).start();
         String output = awaitProbe(process);
         assertEquals(0, process.exitValue(), scenario + ": " + output);
@@ -42,7 +43,8 @@ class AffinityFixtureIsolationTest {
     @Test
     @Timeout(10)
     void capturesLargeFailureOutputWithoutBlockingTheChild() throws Exception {
-        Process process = JavaProcessBuilder.create(NoisyFailureProbe.class).start();
+        Process process = JavaProcessBuilder.create(NoisyFailureProbe.class)
+                .withJvmArguments("-Xms32m", "-Xmx128m").start();
         String output = awaitProbe(process);
         assertNotEquals(0, process.exitValue());
         assertTrue(output.contains("stdout complete"), "Missing stdout completion marker");
