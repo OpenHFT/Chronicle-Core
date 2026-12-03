@@ -53,10 +53,12 @@ class IOToolsTest extends CoreTestCommon {
         Exception closedConnectionException = new IOException("Connection reset by peer");
         assertTrue(IOTools.isClosedException(closedConnectionException));
         assertTrue(IOTools.isClosedException(new SocketException("Connection reset by peer (Write failed)")));
+        assertTrue(IOTools.isClosedException(new SocketException("Connection reset by peer: socket write error")));
 
         Exception otherException = new IOException("Some other IO error");
         assertFalse(IOTools.isClosedException(otherException));
         assertFalse(IOTools.isClosedException(new IllegalStateException("Connection reset by peer (Write failed)")));
+        assertFalse(IOTools.isClosedException(new IllegalStateException("Connection reset by peer: socket write error")));
     }
 
     @Test
@@ -298,28 +300,27 @@ class IOToolsTest extends CoreTestCommon {
             assumeTrue(false, "Network not permitted in this environment");
             return;
         }
-        Socket s = new Socket("localhost", ss.getLocalPort());
-        final OutputStream os = s.getOutputStream();
-        Socket s2 = ss.accept();
-        s2.close();
-        ss.close();
-        final byte[] bytes = new byte[512];
-        try {
-            for (int i = 0; i < 100; i++) {
-//                System.out.println(i);
-                os.write(bytes);
+        try (ServerSocket listener = ss;
+             Socket client = new Socket("localhost", listener.getLocalPort());
+             Socket peer = listener.accept()) {
+            // A graceful FIN still permits buffered writes. Reset the peer so this
+            // fixture exercises a failed connection rather than send-buffer capacity.
+            peer.setSoLinger(true, 0);
+            peer.close();
+            final OutputStream output = client.getOutputStream();
+            final byte[] bytes = new byte[512];
+            final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            try {
+                do {
+                    output.write(bytes);
+                    Jvm.pause(1);
+                } while (System.nanoTime() < deadline);
+                fail("Peer reset did not reach the client within five seconds");
+            } catch (IOException ioe) {
+                assertTrue(IOTools.isClosedException(ioe), ioe.toString());
             }
-            fail();
-        } catch (IOException ioe) {
-            assertTrue(IOTools.isClosedException(ioe), ioe.toString());
-        } finally {
-            os.close();
-        }
-        try {
-            s2.getOutputStream().write(bytes);
-            fail();
-        } catch (IOException ioe) {
-            assertTrue(IOTools.isClosedException(ioe), ioe.toString());
+            IOException closed = assertThrows(IOException.class, () -> peer.getOutputStream().write(bytes));
+            assertTrue(IOTools.isClosedException(closed), closed.toString());
         }
     }
 
