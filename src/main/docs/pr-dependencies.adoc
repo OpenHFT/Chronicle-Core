@@ -1,0 +1,12 @@
+= Testing dependency PRs together
+
+Core normally uses the Chronicle BOM declared in its POM. To qualify changes
+against an isolated set of dependency PRs, pass
+`-Dchronicle.pr.dependencies=<published-isolated-bom-version>` to Maven.
+The opt-in `pr-dependencies` profile imports that BOM so its Affinity, Posix
+and Test Framework versions are actually used. This selects an already
+published BOM; it does not build or publish the dependency sources.
+
+Check the selected versions with `mvn dependency:tree` using the same property.
+Omitting the property preserves the normal dependency selection. CI can supply
+the property for an individual run without changing saved build settings.
