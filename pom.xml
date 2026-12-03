@@ -328,6 +328,38 @@
 
     <profiles>
         <profile>
+            <id>pr-compatibility-checker</id>
+            <activation>
+                <property>
+                    <name>chronicle.pr.compatibility</name>
+                </property>
+            </activation>
+            <!-- //! Plugin 1.0.13 can lose javap to SIGPIPE when inherited JVM options print a startup banner.
+                 Opt in to the qualified checker repair for this invocation; retain the existing execution and thresholds.
+                 Effective-POM controls check default and selected versions; real-checker controls retain rejection of incompatibility. -->
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>net.openhft</groupId>
+                        <artifactId>binary-compatibility-enforcer-plugin</artifactId>
+                        <version>${chronicle.pr.compatibility}</version>
+                    </plugin>
+                </plugins>
+            </build>
+            <pluginRepositories>
+                <pluginRepository>
+                    <id>chronicle-enterprise-snapshots</id>
+                    <url>https://nexus.chronicle.software/content/repositories/snapshots</url>
+                    <releases>
+                        <enabled>false</enabled>
+                    </releases>
+                    <snapshots>
+                        <enabled>true</enabled>
+                    </snapshots>
+                </pluginRepository>
+            </pluginRepositories>
+        </profile>
+        <profile>
             <id>pr-dependencies</id>
             <activation>
                 <property>
