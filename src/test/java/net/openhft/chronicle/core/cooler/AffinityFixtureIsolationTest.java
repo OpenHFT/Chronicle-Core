@@ -33,8 +33,9 @@ class AffinityFixtureIsolationTest {
     void restoresAffinityInFreshJvm(String scenario) throws Exception {
         assumeFalse(OS.isMacOSX(), "macOS does not support thread affinity");
         assumeTrue(Runtime.getRuntime().availableProcessors() >= 2);
+        // Loading CpuCoolers also creates two 64 MiB memory-copy arrays.
         Process process = JavaProcessBuilder.create(AffinityProbe.class)
-                .withJvmArguments("-Xms32m", "-Xmx128m")
+                .withJvmArguments("-Xms32m", "-Xmx512m")
                 .withProgramArguments(scenario).start();
         String output = awaitProbe(process);
         assertEquals(0, process.exitValue(), scenario + ": " + output);
