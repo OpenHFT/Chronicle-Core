@@ -46,16 +46,23 @@ class IOToolsShallowDeleteTest {
     }
 
     @Test
+    void missingRootReturnsFalse() {
+        assertFalse(IOTools.shallowDeleteDirWithFiles(temporary.resolve("missing").toFile()));
+    }
+
+    @Test
     void throwsAssertionErrorForNestedDirectory() throws IOException {
         Path root = Files.createDirectory(temporary.resolve("root"));
         Path nested = Files.createDirectories(root.resolve("sub").resolve("nested"));
         Path nestedFile = Files.write(nested.resolve("data.txt"), new byte[]{42});
+        Path childFile = Files.write(nested.getParent().resolve("child.txt"), new byte[]{7});
         Path top = Files.write(root.resolve("top.txt"), new byte[]{42});
 
         assertThrows(AssertionError.class, () -> IOTools.shallowDeleteDirWithFiles(root.toFile()));
 
         assertArrayEquals(new byte[]{42}, Files.readAllBytes(nestedFile));
         assertArrayEquals(new byte[]{42}, Files.readAllBytes(top), "root files are deleted only after all subdirectories");
+        assertArrayEquals(new byte[]{7}, Files.readAllBytes(childFile));
         assertTrue(Files.isDirectory(root));
     }
 }
