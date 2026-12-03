@@ -147,7 +147,7 @@ public class CancellableTimer {
 
             long currentTime = timeProvider.currentTimeMillis();
 
-            if (lastTimeRan + waitTimeMs() > currentTime)
+            if (currentTime - lastTimeRan < waitTimeMs())
                 return false;
 
             isFirstTime = false;
