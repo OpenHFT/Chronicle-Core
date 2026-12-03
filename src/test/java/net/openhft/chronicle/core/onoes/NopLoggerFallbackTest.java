@@ -202,6 +202,7 @@ class NopLoggerFallbackTest {
             cp.append(File.pathSeparator).append(jar);
         }
         List<String> command = new java.util.ArrayList<>(Arrays.asList(Paths.get(System.getProperty("java.home"), "bin", "java").toString(),
+                "-Xms32m", "-Xmx128m",
                 "-Dchronicle.analytics.disable=true",
                 "-Dorg.slf4j.simpleLogger.defaultLogLevel=" + level,
                 "-cp", cp.toString(), Events.class.getName(), mode));
