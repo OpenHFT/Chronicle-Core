@@ -37,6 +37,38 @@ class CancellableTimerTest extends CoreTestCommon {
     }
 
     @Test
+    void oneShotWithMaximumDelayRemainsPending() throws InvalidEventHandlerException {
+        timeProvider.currentTimeMillis(100);
+        timer.schedule(runnable, Long.MAX_VALUE);
+        assertFalse(eventLoop.lastHandler().action());
+
+        timeProvider.currentTimeMillis(200);
+        assertFalse(eventLoop.lastHandler().action());
+        assertEquals(0, runnable.runCount());
+    }
+
+    @Test
+    void delaysOnEitherSideOfTheDeadlineOverflowStayPending() throws InvalidEventHandlerException {
+        timeProvider.currentTimeMillis(100);
+        for (long delay : new long[]{Long.MAX_VALUE - 100, Long.MAX_VALUE - 99}) {
+            timer.schedule(runnable, delay);
+            assertFalse(eventLoop.lastHandler().action());
+        }
+        assertEquals(0, runnable.runCount());
+    }
+
+    @Test
+    void recurringTaskWithMaximumPeriodRunsOnlyOnce() throws InvalidEventHandlerException {
+        timeProvider.currentTimeMillis(100);
+        timer.scheduleAtFixedRate(handler, 0, Long.MAX_VALUE);
+        EventHandler repeated = eventLoop.lastHandler();
+        repeated.action();
+        timeProvider.currentTimeMillis(110);
+        repeated.action();
+        assertEquals(1, handler.actionCount());
+    }
+
+    @Test
     void willExecuteScheduledTaskPeriodically() throws InvalidEventHandlerException {
         final long submittedTime = System.currentTimeMillis();
         timeProvider.currentTimeMillis(submittedTime);
