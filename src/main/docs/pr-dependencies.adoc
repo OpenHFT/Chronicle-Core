@@ -1,0 +1,20 @@
+= Testing dependency PRs together
+
+Core normally uses the Chronicle BOM declared in its POM. To qualify changes
+against an isolated set of dependency PRs, pass
+`-Dchronicle.pr.dependencies=<published-isolated-bom-version>` to Maven.
+The opt-in `pr-dependencies` profile imports that BOM so its Affinity, Posix
+and Test Framework versions are actually used. This selects an already
+published BOM; it does not build or publish the dependency sources.
+
+Check the selected versions with `mvn dependency:tree` using the same property.
+Omitting the property preserves the normal dependency selection. CI can supply
+the property for an individual run without changing saved build settings.
+
+== Compatibility checker
+
+Set `-Dchronicle.pr.compatibility=<qualified-plugin-version>` to select a published checker repair for one build.
+The selector is independent of the dependency BOM: importing a BOM does not override Maven plugin versions.
+It retains the existing compatibility check and thresholds, and enables the snapshot plugin repository only while selected.
+Without the property, the parent POM's checker version remains in use.
+No saved CI configuration changes are required.

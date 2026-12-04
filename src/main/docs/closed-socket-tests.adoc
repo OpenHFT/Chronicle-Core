@@ -1,0 +1,10 @@
+= Closed-socket classification
+
+`IOTools.isClosedException` recognises the Windows Java 8 socket-write reset
+message as well as the existing reset and closed-channel messages. Matching
+remains restricted to I/O exceptions; unrelated exceptions are not suppressed.
+
+The socket regression resets its accepted peer and allows up to five seconds
+for the client to observe the failure. A fixed count of buffered writes after
+a graceful close does not establish that the connection error has arrived.
+All fixture sockets are closed on both success and failure.
