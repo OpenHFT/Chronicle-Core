@@ -8,12 +8,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.function.LongUnaryOperator;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -29,113 +30,62 @@ class UniqueMicroTimeProviderTest extends CoreTestCommon {
     }
 
     @Test
-    void shouldProvideUniqueTimeAcrossThreadsMillis() throws InterruptedException {
-        final Set<Long> allGeneratedTimestamps = ConcurrentHashMap.newKeySet();
-        final int numberOfThreads = 100;
-        final int iterationsPerThread = 100;
-        final ExecutorService executor = Executors.newFixedThreadPool(numberOfThreads);
-        final CountDownLatch latch = new CountDownLatch(numberOfThreads);
-
-        for (int i = 0; i < numberOfThreads; i++) {
-            executor.execute(() -> {
-                try {
-                    List<Long> threadTimeSet = new ArrayList<>(iterationsPerThread);
-                    long lastTimestamp = 0;
-                    for (int j = 0; j < iterationsPerThread; j++) {
-
-                        // there could be a race condition for the next two methods, but it shouldn't matter for this test
-                        setTimeProvider.advanceMicros(j * 100);
-                        long currentTimeMillis = timeProvider.currentTimeMillis();
-
-                        threadTimeSet.add(currentTimeMillis);
-                        assertTrue(currentTimeMillis > lastTimestamp, "Timestamps should always increase");
-                        lastTimestamp = currentTimeMillis;
-                    }
-                    allGeneratedTimestamps.addAll(threadTimeSet);
-                } finally {
-                    latch.countDown();
-                }
-            });
-        }
-
-        latch.await();
-        executor.shutdown();
-
-        assertEquals(numberOfThreads * iterationsPerThread, allGeneratedTimestamps.size(), "All timestamps across all threads and iterations should be unique");
+    void shouldProvideUniqueTimeAcrossThreadsMillis() throws Exception {
+        assertConcurrentTimestamps(100, 1, 100, 1, iteration -> {
+            setTimeProvider.advanceMicros(iteration * 100);
+            return timeProvider.currentTimeMillis();
+        });
     }
 
     @Test
-    void shouldProvideUniqueTimeAcrossThreadsMicros() throws InterruptedException {
-        final Set<Long> allGeneratedTimestamps = ConcurrentHashMap.newKeySet();
-        final int numberOfThreads = 50;
-        final int factor = 50;
-        final int iterationsPerThread = 1000;
-        final ExecutorService executor = Executors.newFixedThreadPool(numberOfThreads);
-        final CountDownLatch latch = new CountDownLatch(numberOfThreads * factor);
-
-        for (int i = 0; i < numberOfThreads * factor; i++) {
-            executor.execute(() -> {
-                try {
-                    List<Long> threadTimeSet = new ArrayList<>(iterationsPerThread);
-                    long lastTimestamp = 0;
-                    for (int j = 0; j < iterationsPerThread; j++) {
-
-                        // there could be a race condition for the next two methods, but it shouldn't matter for this test
-                        setTimeProvider.advanceMicros(j);
-                        long currentTimeMicros = timeProvider.currentTimeMicros();
-
-                        threadTimeSet.add(currentTimeMicros);
-                        assertTrue(currentTimeMicros > lastTimestamp, "Timestamps should always increase");
-                        lastTimestamp = currentTimeMicros;
-                    }
-                    allGeneratedTimestamps.addAll(threadTimeSet);
-                } finally {
-                    latch.countDown();
-                }
-            });
-        }
-
-        latch.await();
-        executor.shutdown();
-
-        assertEquals(numberOfThreads * iterationsPerThread * factor, allGeneratedTimestamps.size(), "All timestamps across all threads and iterations should be unique");
+    void shouldProvideUniqueTimeAcrossThreadsMicros() throws Exception {
+        assertConcurrentTimestamps(50, 50, 1000, 1, iteration -> {
+            setTimeProvider.advanceMicros(iteration);
+            return timeProvider.currentTimeMicros();
+        });
     }
 
     @Test
-    void shouldProvideUniqueTimeAcrossThreadsNanos() throws InterruptedException {
-        final Set<Long> allGeneratedTimestamps = ConcurrentHashMap.newKeySet();
-        final int numberOfThreads = 50;
-        final int factor = 50;
-        final int iterationsPerThread = 500;
-        final ExecutorService executor = Executors.newFixedThreadPool(numberOfThreads);
-        final CountDownLatch latch = new CountDownLatch(numberOfThreads * factor);
+    void shouldProvideUniqueTimeAcrossThreadsNanos() throws Exception {
+        assertConcurrentTimestamps(50, 50, 500, 1000, iteration -> {
+            setTimeProvider.advanceNanos(iteration);
+            return timeProvider.currentTimeNanos();
+        });
+    }
 
-        for (int i = 0; i < numberOfThreads * factor; i++) {
-            executor.execute(() -> {
-                try {
-                    List<Long> threadTimeSet = new ArrayList<>(iterationsPerThread);
-                    long lastTimestamp = 0;
-                    for (int j = 0; j < iterationsPerThread; j++) {
-
-                        // there could be a race condition for the next two methods, but it shouldn't matter for this test
-                        setTimeProvider.advanceNanos(j);
-                        long currentTimeNanos = timeProvider.currentTimeNanos();
-
-                        threadTimeSet.add(currentTimeNanos);
-                        assertTrue(currentTimeNanos / 1000 > lastTimestamp / 1000, "Timestamps should always be in the next micros");
-                        lastTimestamp = currentTimeNanos;
+    private void assertConcurrentTimestamps(int threads, int factor, int iterations, long resolution,
+                                            LongUnaryOperator nextTimestamp) throws Exception {
+        // Each task owns a disjoint slice. Primitive storage retains every sample without
+        // the boxed values and hash-table nodes that exhaust a 512 MiB heap on Zing.
+        long[] timestamps = new long[threads * factor * iterations];
+        ExecutorService executor = Executors.newFixedThreadPool(threads);
+        List<Future<?>> workers = new ArrayList<>(threads * factor);
+        long deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(1);
+        try {
+            for (int task = 0; task < threads * factor; task++) {
+                int offset = task * iterations;
+                workers.add(executor.submit(() -> {
+                    long previous = 0;
+                    for (int iteration = 0; iteration < iterations; iteration++) {
+                        long timestamp = nextTimestamp.applyAsLong(iteration);
+                        assertTrue(timestamp / resolution > previous / resolution,
+                                "Timestamps must increase at the required resolution");
+                        timestamps[offset + iteration] = timestamp;
+                        previous = timestamp;
                     }
-                    allGeneratedTimestamps.addAll(threadTimeSet);
-                } finally {
-                    latch.countDown();
-                }
-            });
+                }));
+            }
+            executor.shutdown();
+            // Future.get propagates assertion failures and allocation errors to JUnit.
+            for (Future<?> worker : workers)
+                worker.get(Math.max(1, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
+        } finally {
+            executor.shutdownNow();
+            assertTrue(executor.awaitTermination(5, TimeUnit.SECONDS), "Timestamp workers did not stop");
         }
-
-        latch.await();
-        executor.shutdown();
-
-        assertEquals(numberOfThreads * iterationsPerThread * factor, allGeneratedTimestamps.size(), "All timestamps across all threads and iterations should be unique");
+        Arrays.sort(timestamps);
+        for (int i = 1; i < timestamps.length; i++)
+            assertNotEquals(timestamps[i - 1], timestamps[i], "All generated timestamps must be unique");
     }
 
     @Test
