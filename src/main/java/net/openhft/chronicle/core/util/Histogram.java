@@ -7,9 +7,11 @@ import net.openhft.chronicle.core.annotation.SingleThreaded;
 import org.jetbrains.annotations.NotNull;
 
 import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.DoubleFunction;
 import java.util.stream.DoubleStream;
 import java.util.stream.IntStream;
@@ -26,9 +28,10 @@ import java.util.stream.IntStream;
  */
 @SingleThreaded
 public class Histogram implements NanoSampler {
-    private static final DecimalFormat F3 = new DecimalFormat("0.000");
-    private static final DecimalFormat F2 = new DecimalFormat("0.00");
-    private static final DecimalFormat F1 = new DecimalFormat("0.0");
+    private static final DecimalFormatSymbols ROOT_SYMBOLS = DecimalFormatSymbols.getInstance(Locale.ROOT);
+    private static final DecimalFormat F3 = new DecimalFormat("0.000", ROOT_SYMBOLS);
+    private static final DecimalFormat F2 = new DecimalFormat("0.00", ROOT_SYMBOLS);
+    private static final DecimalFormat F1 = new DecimalFormat("0.0", ROOT_SYMBOLS);
     private int fractionBits;
     private int powersOf2;
     private long overRange;
@@ -356,7 +359,8 @@ public class Histogram implements NanoSampler {
     }
 
     /**
-     * Returns a string representation of the histogram in a format suitable for display in microseconds.
+     * Returns a string representation of the histogram in a format suitable for display in microseconds,
+     * using {@link Locale#ROOT} numeric formatting.
      * The given function is used to convert the values to microseconds.
      *
      * @param toMicros a function that converts a value to microseconds
@@ -406,7 +410,8 @@ public class Histogram implements NanoSampler {
     }
 
     /**
-     * Returns a string representation of the histogram in a long format suitable for display in microseconds.
+     * Returns a string representation of the histogram in a long format suitable for display in microseconds,
+     * using {@link Locale#ROOT} numeric formatting.
      * The given function is used to convert the values to microseconds.
      *
      * @param toMicros a function that converts a value to microseconds
@@ -460,7 +465,7 @@ public class Histogram implements NanoSampler {
                     v2 < 10 ? F2.format(v) :
                             v2 < 100 ? F1.format(v) :
                                     v2 < 1000 ? Long.toString(Math.round(v)) :
-                                            String.format("%,d", Math.round(v / 10) * 10);
+                                            String.format(Locale.ROOT, "%,d", Math.round(v / 10) * 10);
         }
     }
 
