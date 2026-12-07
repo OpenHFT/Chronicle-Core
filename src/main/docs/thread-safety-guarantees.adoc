@@ -88,4 +88,4 @@ By default a `CleaningThread` that inherits a singleton affinity mask resets to 
 With `-Dchronicle.cleaningThread.excludeReservedCpus=true` and an Affinity version providing
 `Affinity.clearInheritedAffinity()`, it also excludes live reservations in this JVM's inventory before running its target.
 The parent's binding and reservation stay in place. An empty eligible set leaves the child on its inherited mask.
-An older Affinity version logs a warning on first use of the option and uses the original reset.
+Requesting reserved CPU exclusion with an older Affinity version raises an AssertionError before the target runs.

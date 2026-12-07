@@ -71,20 +71,28 @@ class CleaningThreadTest extends CoreTestCommon {
             for (boolean enabled : new boolean[]{false, true}) {
                 System.setProperty(key, Boolean.toString(enabled));
                 BitSet expected = (BitSet) base.clone();
+                boolean missingApi = false;
                 if (enabled) {
                     try {
                         Affinity.class.getMethod("clearInheritedAffinity");
                         expected.clear(cpu);
                     } catch (NoSuchMethodException olderAffinity) {
-                        // Older Affinity uses the original base-mask reset.
-                        expectException("The installed Affinity version cannot exclude reserved CPUs");
+                        missingApi = true;
                     }
                 }
                 BitSet[] childMask = {null};
                 CleaningThread child = new CleaningThread(() -> childMask[0] = Affinity.getAffinity());
+                Throwable[] failure = {null};
+                child.setUncaughtExceptionHandler((t, e) -> failure[0] = e);
                 child.start();
                 child.join();
-                assertEquals(expected, childMask[0]);
+                if (missingApi) {
+                    assertTrue(failure[0] instanceof AssertionError);
+                    assertNull(childMask[0]);
+                } else {
+                    assertNull(failure[0]);
+                    assertEquals(expected, childMask[0]);
+                }
                 assertEquals(pinned, Affinity.getAffinity());
             }
         } finally {

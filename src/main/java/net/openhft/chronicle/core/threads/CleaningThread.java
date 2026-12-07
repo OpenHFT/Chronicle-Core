@@ -193,7 +193,9 @@ public class CleaningThread extends Thread {
     }
 
     private void resetInheritedAffinity() {
-        if (Jvm.getBoolean("chronicle.cleaningThread.excludeReservedCpus") && ReservationAwareReset.METHOD != null) {
+        if (Jvm.getBoolean("chronicle.cleaningThread.excludeReservedCpus")) {
+            if (ReservationAwareReset.METHOD == null)
+                throw new AssertionError("Reserved CPU exclusion requires Affinity.clearInheritedAffinity()");
             try {
                 ReservationAwareReset.METHOD.invoke(null);
                 return;
@@ -219,7 +221,6 @@ public class CleaningThread extends Thread {
             try {
                 return Affinity.class.getMethod("clearInheritedAffinity");
             } catch (NoSuchMethodException e) {
-                Jvm.warn().on(CleaningThread.class, "The installed Affinity version cannot exclude reserved CPUs. Using the base affinity mask.");
                 return null;
             }
         }
