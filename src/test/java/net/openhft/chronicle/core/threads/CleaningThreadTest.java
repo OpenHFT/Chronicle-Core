@@ -57,4 +57,49 @@ class CleaningThreadTest extends CoreTestCommon {
             Affinity.setAffinity(affinity);
         }
     }
+
+    @Test
+    void pinnedParentKeepsReservationWithEitherResetPolicy() throws Exception {
+        final String key = "chronicle.cleaningThread.excludeReservedCpus";
+        final String previous = System.getProperty(key);
+        final BitSet base = AffinityLock.BASE_AFFINITY;
+        assumeTrue(OS.isLinux() && base.cardinality() >= 2);
+        int cpu = base.nextSetBit(1);
+        try (AffinityLock owner = AffinityLock.acquireLock(new int[]{cpu})) {
+            assumeTrue(owner.isBound());
+            BitSet pinned = Affinity.getAffinity();
+            for (boolean enabled : new boolean[]{false, true}) {
+                System.setProperty(key, Boolean.toString(enabled));
+                BitSet expected = (BitSet) base.clone();
+                boolean missingApi = false;
+                if (enabled) {
+                    try {
+                        Affinity.class.getMethod("clearInheritedAffinity");
+                        expected.clear(cpu);
+                    } catch (NoSuchMethodException olderAffinity) {
+                        missingApi = true;
+                    }
+                }
+                BitSet[] childMask = {null};
+                CleaningThread child = new CleaningThread(() -> childMask[0] = Affinity.getAffinity());
+                Throwable[] failure = {null};
+                child.setUncaughtExceptionHandler((t, e) -> failure[0] = e);
+                child.start();
+                child.join();
+                if (missingApi) {
+                    assertTrue(failure[0] instanceof AssertionError);
+                    assertNull(childMask[0]);
+                } else {
+                    assertNull(failure[0]);
+                    assertEquals(expected, childMask[0]);
+                }
+                assertEquals(pinned, Affinity.getAffinity());
+            }
+        } finally {
+            if (previous == null)
+                System.clearProperty(key);
+            else
+                System.setProperty(key, previous);
+        }
+    }
 }
