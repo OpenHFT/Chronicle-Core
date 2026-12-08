@@ -298,6 +298,7 @@ public final class ObjectUtils {
      * A text value for a character target must contain at most one UTF-16 code unit.
      * Empty text gives {@code null} for {@link Character} or the zero character for {@code char}.
      * Longer text throws {@link ClassCastException}.
+     * Enum conversions reject braced text ({@code "{...}"}) with {@link IllegalArgumentException}, except empty/whitespace braces ({@code "{}"}) for single-constant singleton enums.
      *
      * @param eClass The target class to convert to.
      * @param o      The object to be converted.
@@ -341,20 +342,37 @@ public final class ObjectUtils {
 
     /**
      * Returns the enum constant of the specified enum class with the specified name, case is ignored.
+     * Empty or whitespace-only braces ({@code "{}"}, {@code "{ }"}) are accepted only for single-constant
+     * singleton enums (preserving persisted Wire singleton compatibility). All braced text for multi-constant
+     * or empty enums, as well as any non-empty braced text (such as {@code "{NAME}"}), is rejected with
+     * {@link IllegalArgumentException}.
      *
      * @param eClass The enum class.
      * @param name   The name of the enum constant to be returned.
      * @param <E>    The type of the enum.
      * @return The enum constant of the specified enum class with the specified name.
+     * @throws IllegalArgumentException If {@code name} is rejected braced text or does not match a constant of {@code eClass}.
      */
     @NotNull
     public static <E extends Enum<E>> E valueOfIgnoreCase(@NotNull Class<E> eClass, @NotNull String name) {
+        if (name.startsWith("{") && name.endsWith("}")) {
+            E[] constants = eClass.getEnumConstants();
+            if (constants != null && constants.length == 1 && isBlankBetweenBraces(name))
+                return constants[0];
+            throw new IllegalArgumentException("Braced enum text is not supported for " + eClass.getName() + ": " + name);
+        }
         final Map<String, Enum<?>> map = CASE_IGNORE_LOOKUP.get(eClass);
-        if (name.startsWith("{") && name.endsWith("}"))
-            return getSingletonForEnum(eClass);
         @SuppressWarnings("unchecked")
         @NotNull final E anEnum = (E) map.get(name);
         return anEnum == null ? EnumCache.of(eClass).valueOf(name) : anEnum;
+    }
+
+    private static boolean isBlankBetweenBraces(@NotNull String name) {
+        for (int i = 1, end = name.length() - 1; i < end; i++) {
+            if (!Character.isWhitespace(name.charAt(i)))
+                return false;
+        }
+        return true;
     }
 
     /**
