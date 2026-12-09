@@ -11,6 +11,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 
 import static net.openhft.chronicle.core.Jvm.isResourceTracing;
@@ -181,16 +182,46 @@ public class CleaningThread extends Thread {
         // ensure the logger has loaded before attempting to access affinity
         Jvm.debug().isEnabled(getClass());
 
-        // Reset thread affinity if required
-        if (Affinity.getAffinity().cardinality() == 1) {
-            Jvm.debug().on(getClass(), "Resetting affinity from " + Affinity.getAffinity() + " to " + AffinityLock.BASE_AFFINITY);
-            Affinity.setAffinity(AffinityLock.BASE_AFFINITY);
-        }
+        resetInheritedAffinity();
 
         try {
             super.run();
         } finally {
             performCleanup(this);
+        }
+    }
+
+    private void resetInheritedAffinity() {
+        if (Jvm.getBoolean("chronicle.cleaningThread.excludeReservedCpus")) {
+            if (ReservationAwareReset.METHOD == null)
+                throw new AssertionError("Reserved CPU exclusion requires Affinity.clearInheritedAffinity()");
+            try {
+                ReservationAwareReset.METHOD.invoke(null);
+                return;
+            } catch (InvocationTargetException e) {
+                throw Jvm.rethrow(e.getCause());
+            } catch (IllegalAccessException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+
+        if (Affinity.getAffinity().cardinality() == 1) {
+            Jvm.debug().on(getClass(), "Resetting affinity from " + Affinity.getAffinity() + " to " + AffinityLock.BASE_AFFINITY);
+            Affinity.setAffinity(AffinityLock.BASE_AFFINITY);
+        }
+    }
+
+    // Look up the optional Affinity API once, only when the feature is requested.
+    private static final class ReservationAwareReset {
+        static final Method METHOD = findMethod();
+
+        @Nullable
+        private static Method findMethod() {
+            try {
+                return Affinity.class.getMethod("clearInheritedAffinity");
+            } catch (NoSuchMethodException e) {
+                return null;
+            }
         }
     }
 
