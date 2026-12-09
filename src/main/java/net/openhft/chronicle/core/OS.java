@@ -52,6 +52,8 @@ public final class OS {
                   "for a named Core module, replace ALL-UNNAMED with its module name"
                 : "check the underlying access failure (Java 8 does not support module flags)";
     }
+    // TODO CORE-105: Use Core's defining loader by default for native mapping on Java 20+ in 2027.x.
+    private static final boolean USE_CORE_MAPPING_LOADER = Jvm.getBoolean("chronicle.core.useCoreMappingLoader");
     static final ClassLocal<MethodHandle> MAP0_MH = ClassLocal.withInitial(c -> {
         try {
             Method map0;
@@ -99,6 +101,8 @@ public final class OS {
 
     private static Class<?> findClass(String name) {
         try {
+            if (USE_CORE_MAPPING_LOADER)
+                return Class.forName(name, false, OS.class.getClassLoader());
             return Thread.currentThread().getContextClassLoader().loadClass(name);
         } catch (ClassNotFoundException e) {
             throw new IllegalStateException("Not found: " + name, e);
