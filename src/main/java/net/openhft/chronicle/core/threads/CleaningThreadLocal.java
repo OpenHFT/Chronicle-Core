@@ -294,7 +294,10 @@ public class CleaningThreadLocal<T> extends ThreadLocal<T> {
     }
 
     /**
-     * Sets the value of this CleaningThreadLocal and performs cleanup if necessary.
+     * Sets the raw value for this thread. On a cleaning thread, or an ordinary thread
+     * with orphan tracking enabled, replacing the previous non-null object cleans it.
+     * Assigning the same object retains it. Identity is compared before the wrapper
+     * used by {@link #get()} is applied.
      *
      * @param value The new value to be set.
      */
@@ -302,10 +305,11 @@ public class CleaningThreadLocal<T> extends ThreadLocal<T> {
     public void set(T value) {
         final Thread thread = Thread.currentThread();
         if (thread instanceof CleaningThread) {
-            CleaningThread.performCleanup(thread, this);
+            CleaningThread.performCleanup(thread, this, value);
         } else if (trackNonCleaningThreads) {
             T previous = putTrackedValue(thread, value);
-            cleanup(previous);
+            if (previous != value)
+                cleanup(previous);
         }
         super.set(value);
     }
