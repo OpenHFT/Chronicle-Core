@@ -78,6 +78,7 @@ import static net.openhft.chronicle.core.Jvm.uncheckedCast;
  */
 
 public class CleaningThreadLocal<T> extends ThreadLocal<T> {
+    private static final boolean ASSERTIONS_ENABLED = CleaningThreadLocal.class.desiredAssertionStatus();
     private static final boolean DISABLE_CTL_ORPHAN_TRACKING =
             Jvm.getBoolean("disable.ctl.orphan.tracking");
     /**
@@ -150,13 +151,13 @@ public class CleaningThreadLocal<T> extends ThreadLocal<T> {
         this.getWrapper = Objects.requireNonNull(getWrapper, "getWrapper");
 
         // decide whether to gather orphan values
-        boolean track = false;
-        assert track = enableOrphanTracking();   // NOP when -ea is absent
         this.trackNonCleaningThreads =
                 !DISABLE_CTL_ORPHAN_TRACKING &&
                         (overrideTrackNonCleaningThreads != null
                                 ? overrideTrackNonCleaningThreads
-                                : track);
+                                : ASSERTIONS_ENABLED);
+        if (ASSERTIONS_ENABLED || trackNonCleaningThreads)
+            enableOrphanTracking();
     }
 
     /**
@@ -293,7 +294,10 @@ public class CleaningThreadLocal<T> extends ThreadLocal<T> {
     }
 
     /**
-     * Sets the value of this CleaningThreadLocal and performs cleanup if necessary.
+     * Sets the raw value for this thread. On a cleaning thread, or an ordinary thread
+     * with orphan tracking enabled, replacing the previous non-null object cleans it.
+     * Assigning the same object retains it. Identity is compared before the wrapper
+     * used by {@link #get()} is applied.
      *
      * @param value The new value to be set.
      */
@@ -301,10 +305,11 @@ public class CleaningThreadLocal<T> extends ThreadLocal<T> {
     public void set(T value) {
         final Thread thread = Thread.currentThread();
         if (thread instanceof CleaningThread) {
-            CleaningThread.performCleanup(thread, this);
+            CleaningThread.performCleanup(thread, this, value);
         } else if (trackNonCleaningThreads) {
             T previous = putTrackedValue(thread, value);
-            cleanup(previous);
+            if (previous != value)
+                cleanup(previous);
         }
         super.set(value);
     }
@@ -325,14 +330,9 @@ public class CleaningThreadLocal<T> extends ThreadLocal<T> {
     }
 
     /**
-     * Runs exactly once per instance <em>when assertions are enabled</em>.
-     * Registers {@code this} in the global set and initialises the orphan map.
-     * No code executes when {@code -ea} is absent, so production performance
-     * is unaffected.
-     *
-     * @return always {@code true}; used only for the assignment in the assert.
+     * Initialises the orphan map and registers this instance for diagnostic cleanup.
      */
-    private boolean enableOrphanTracking() {
+    private void enableOrphanTracking() {
         // prune any stale CTLs before adding a new one
         cleanupNonCleaningThreads();
 
@@ -340,7 +340,6 @@ public class CleaningThreadLocal<T> extends ThreadLocal<T> {
             cleaningThreadLocals.add(this);
             nonCleaningThreadValues = Collections.synchronizedMap(new LinkedHashMap<>());
         }
-        return true;
     }
 
     private T putTrackedValue(Thread thread, T value) {
@@ -358,6 +357,15 @@ public class CleaningThreadLocal<T> extends ThreadLocal<T> {
                 cleaningThreadLocals.remove(this);
             return uncheckedCast(previous);
         }
+    }
+
+    // Explicit cleanup of a live ordinary thread must also detach its orphan entry:
+    // otherwise the registry retains supplier/fixture graphs and later cleans the value twice.
+    // Tests: CleaningThreadExplicitCleanupTest, including quiescent-peer and null-value cases.
+    void cleanupForThread(Thread thread, @Nullable T value) {
+        if (trackNonCleaningThreads && !(thread instanceof CleaningThread))
+            value = removeTrackedValue(thread);
+        cleanup(value);
     }
 
     /**

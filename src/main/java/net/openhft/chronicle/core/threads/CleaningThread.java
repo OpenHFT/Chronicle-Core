@@ -29,6 +29,7 @@ public class CleaningThread extends Thread {
     private static final Field THREAD_LOCALS;
     private static final Field TABLE;
     private static final Field VALUE;
+    private static final Object NO_REPLACEMENT = new Object();
 
     private final boolean inEventLoop;
     @SuppressWarnings("unused")
@@ -82,8 +83,10 @@ public class CleaningThread extends Thread {
      * entries we created. If garbage collection has cleared a weak key the value
      * cannot be located and remains until the table is resized.
      *
-     * @param thread the thread whose {@code CleaningThreadLocal} instances are to be
-     *               cleared
+     * Both the thread-local map and orphan tracking are cleared before cleanup runs.
+     * Call only on the current thread or a thread whose thread-local access is quiescent.
+     *
+     * @param thread the thread whose {@code CleaningThreadLocal} instances are to be cleared
      */
     public static void performCleanup(Thread thread) {
         performCleanup(thread, null);
@@ -109,6 +112,11 @@ public class CleaningThread extends Thread {
      * @param ctl    The specific CleaningThreadLocal instance to clean up. If null, cleans all.
      */
     public static void performCleanup(Thread thread, CleaningThreadLocal<?> ctl) {
+        performCleanup(thread, ctl, NO_REPLACEMENT);
+    }
+
+    // set() supplies its own local and the raw value it will install.
+    static void performCleanup(Thread thread, CleaningThreadLocal<?> ctl, Object replacement) {
         WeakReference<?>[] table;
         Object o;
         try {
@@ -126,13 +134,15 @@ public class CleaningThread extends Thread {
         Method remove = getRemoveMethod(o);
         if (remove == null) return;
 
-        scanReferences(ctl, table, o, remove);
+        scanReferences(thread, ctl, table, o, remove, replacement);
     }
 
     /**
      * Iterates through the references in the table, cleaning up and removing the CleaningThreadLocal instances.
      */
-    private static void scanReferences(CleaningThreadLocal<?> ctl, WeakReference<?>[] table, Object o, Method remove) {
+    private static void scanReferences(Thread thread, CleaningThreadLocal<?> ctl,
+                                       WeakReference<?>[] table, Object o, Method remove,
+                                       Object replacement) {
         for (WeakReference<?> reference : table.clone()) {
             try {
                 Object key = reference != null ? reference.get() : null;
@@ -140,13 +150,12 @@ public class CleaningThread extends Thread {
                     continue;
 
                 Object value = VALUE.get(reference);
-                if (value == null)
-                    continue;
+                if (ctl != null && value == replacement)
+                    break;
 
                 CleaningThreadLocal<Object> ctlKey = uncheckedCast(key);
-                ctlKey.cleanup(value);
-
                 remove.invoke(o, key);
+                ctlKey.cleanupForThread(thread, value);
                 if (ctl != null)
                     break;
             } catch (IllegalAccessException e) {
