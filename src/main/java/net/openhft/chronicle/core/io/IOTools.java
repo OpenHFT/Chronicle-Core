@@ -327,7 +327,8 @@ public final class IOTools {
      * @return an InputStream
      * @throws IOException if the URL cannot be opened
      */
-    @SuppressWarnings("java:S2095")
+    // Ownership transfers on success; every close failure must be suppressed behind the original error.
+    @SuppressWarnings({"java:S2095", "java:S1181"})
     public static InputStream open(URL url) throws IOException {
         final InputStream in = url.openStream();
         if (url.getPath().endsWith(".gz")) {
@@ -336,8 +337,9 @@ public final class IOTools {
             } catch (IOException | RuntimeException | Error t) {
                 try {
                     in.close();
-                } catch (IOException ioe2) {
-                    t.addSuppressed(ioe2);
+                } catch (Throwable closeFailure) {
+                    if (closeFailure != t)
+                        t.addSuppressed(closeFailure);
                 }
                 throw t;
             }
@@ -366,7 +368,10 @@ public final class IOTools {
     }
 
     /**
-     * Reads data from an input stream and returns it as a byte array.
+     * Reads a finite stream to end of input and closes it.
+     * <p>
+     * A file stream's {@link InputStream#available()} is an initial size estimate.
+     * Reading a pipe waits for its writer to close. The complete content must fit in a byte array.
      *
      * @param is The input stream to read data from
      * @return A byte array containing the data read from the input stream
@@ -375,11 +380,26 @@ public final class IOTools {
     public static byte[] readAsBytes(InputStream is) throws IOException {
         if (is instanceof FileInputStream) {
             try (FileInputStream fis = (FileInputStream) is) {
-                byte[] bytes = new byte[fis.available()];
-                int read = fis.read(bytes);
-                if (read != bytes.length)
-                    throw new AssertionError();
-                return bytes;
+                byte[] prefix = new byte[fis.available()];
+                int used = 0;
+                while (used < prefix.length) {
+                    int count = readFileChunk(fis, prefix, used, prefix.length - used);
+                    if (count < 0)
+                        return Arrays.copyOf(prefix, used);
+                    used += count;
+                }
+                int next = fis.read();
+                if (next < 0)
+                    return prefix;
+
+                byte[] chunk = new byte[8192];
+                int capacity = (int) Math.min(Integer.MAX_VALUE, (long) used + chunk.length);
+                ByteArrayOutputStream out = new ByteArrayOutputStream(capacity);
+                out.write(prefix);
+                out.write(next);
+                for (int count; (count = readFileChunk(fis, chunk, 0, chunk.length)) >= 0; )
+                    out.write(chunk, 0, count);
+                return out.toByteArray();
             }
         }
         try (ByteArrayOutputStream out = new ByteArrayOutputStream(Math.min(512, is.available()))) {
@@ -390,6 +410,18 @@ public final class IOTools {
         } finally {
             closeQuietly(is);
         }
+    }
+
+    // Called with a positive length. A file stream subclass can occasionally report no progress.
+    private static int readFileChunk(FileInputStream in, byte[] buffer, int offset, int length) throws IOException {
+        int count = in.read(buffer, offset, length);
+        if (count != 0)
+            return count;
+        int next = in.read();
+        if (next < 0)
+            return -1;
+        buffer[offset] = (byte) next;
+        return 1;
     }
 
     /**
