@@ -1,0 +1,16 @@
+= Native mapping class loading
+
+By default, native dispatcher lookup uses the calling thread's context class loader.
+On Java 20 and later, start the JVM with `-Dchronicle.core.useCoreMappingLoader=true`
+to resolve dispatchers through Core's defining loader. This allows the first map or
+unmap on a thread with no context loader. The property is read when `OS` initialises.
+
+JDK cleaner threads can have a null context class loader. On Java 20 and later,
+the first unmap resolves the native dispatcher through a lazy method-handle
+holder. A null-pointer exception during that lookup prevents the holder from
+initialising and also breaks later unmaps in the same JVM.
+
+`NativeMappingClassLoaderTest` starts a fresh JVM for each case so an earlier
+mapping or unmap cannot conceal the failure. It checks a null context loader
+before the first mapping, before the first unmap, and ordinary mapping and
+unmapping. Each case writes and reads mapped memory before releasing it.
