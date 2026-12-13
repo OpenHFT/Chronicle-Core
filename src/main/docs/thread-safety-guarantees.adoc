@@ -81,3 +81,11 @@ When a `ThreadingIllegalStateException` is thrown:
 * **Project Requirements**: `CORE-FN-040`, `CORE-FN-041`, `CORE-FN-042`, `CORE-FN-043` detail these features.
 * **System Property**: `disable.single.threaded.check` can disable these checks globally (see `systemProperties.adoc`).
 * **Further Reading**: See the `README.adoc` for an initial overview of thread safety checks.
+
+== Starting a CleaningThread from a pinned parent
+
+By default a `CleaningThread` that inherits a singleton affinity mask resets to the JVM base mask.
+With `-Dchronicle.cleaningThread.excludeReservedCpus=true` and an Affinity version providing
+`Affinity.clearInheritedAffinity()`, it also excludes live reservations in this JVM's inventory before running its target.
+The parent's binding and reservation stay in place. An empty eligible set leaves the child on its inherited mask.
+Requesting reserved CPU exclusion with an older Affinity version raises an AssertionError before the target runs.
