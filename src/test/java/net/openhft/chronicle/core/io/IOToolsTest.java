@@ -319,7 +319,7 @@ class IOToolsTest extends CoreTestCommon {
             } catch (IOException ioe) {
                 assertTrue(IOTools.isClosedException(ioe), ioe.toString());
             }
-            IOException closed = assertThrows(IOException.class, () -> peer.getOutputStream().write(bytes));
+            IOException closed = assertThrows(IOException.class, peer::getOutputStream);
             assertTrue(IOTools.isClosedException(closed), closed.toString());
         }
     }
