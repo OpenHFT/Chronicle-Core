@@ -8,6 +8,8 @@ import org.junit.jupiter.api.Test;
 import java.io.File;
 import java.io.RandomAccessFile;
 import java.lang.management.ManagementFactory;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -18,9 +20,26 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class NativeMappingClassLoaderTest extends CoreTestCommon {
+    @Test
+    void onlyCoreLoaderCanResolveCoreClassesWithAnIsolatedContext() throws Exception {
+        Thread thread = Thread.currentThread();
+        ClassLoader original = thread.getContextClassLoader();
+        String name = OS.class.getName();
+        try (URLClassLoader isolated = new URLClassLoader(new URL[0], null)) {
+            thread.setContextClassLoader(isolated);
+            IllegalStateException failure = assertThrows(IllegalStateException.class, () -> OS.findClass(name, false));
+            assertTrue(failure.getCause() instanceof ClassNotFoundException);
+            assertSame(OS.class, OS.findClass(name, true));
+        } finally {
+            thread.setContextClassLoader(original);
+        }
+    }
+
     @Test
     void ordinaryMappingAndUnmappingStillWork() throws Exception {
         runChild("ordinary", null);

@@ -44,7 +44,7 @@ public final class OS {
     public static final Exception TIME_LIMIT = new TimeLimitExceededException();
     public static final int SAFE_PAGE_SIZE = 64 << 10;
     static final String SUN_NIO_CH_FILE_DISPATCHER_IMPL = "sun.nio.ch.FileDispatcherImpl";
-    // TODO CORE-105: Use Core's defining loader by default for native mapping on Java 20+ in 2027.x.
+    // CORE-105 keeps the context loader as the 2026.x default for compatibility.
     private static final boolean USE_CORE_MAPPING_LOADER = Jvm.getBoolean("chronicle.core.useCoreMappingLoader");
     static final ClassLocal<MethodHandle> MAP0_MH = ClassLocal.withInitial(c -> {
         try {
@@ -91,8 +91,12 @@ public final class OS {
     }
 
     private static Class<?> findClass(String name) {
+        return findClass(name, USE_CORE_MAPPING_LOADER);
+    }
+
+    static Class<?> findClass(String name, boolean useCoreMappingLoader) {
         try {
-            if (USE_CORE_MAPPING_LOADER)
+            if (useCoreMappingLoader)
                 return Class.forName(name, false, OS.class.getClassLoader());
             return Thread.currentThread().getContextClassLoader().loadClass(name);
         } catch (ClassNotFoundException e) {
