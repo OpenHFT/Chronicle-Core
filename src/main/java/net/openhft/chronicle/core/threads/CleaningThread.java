@@ -146,7 +146,7 @@ public class CleaningThread extends Thread {
         for (WeakReference<?> reference : table.clone()) {
             try {
                 Object key = reference != null ? reference.get() : null;
-                if (!(key instanceof CleaningThreadLocal) || (ctl != null && key != ctl))
+                if (!matchesLocal(key, ctl))
                     continue;
 
                 Object value = VALUE.get(reference);
@@ -164,6 +164,10 @@ public class CleaningThread extends Thread {
                 Jvm.debug().on(CleaningThreadLocal.class, e);
             }
         }
+    }
+
+    private static boolean matchesLocal(Object key, CleaningThreadLocal<?> ctl) {
+        return ctl == null ? key instanceof CleaningThreadLocal : key == ctl;
     }
 
     /**
