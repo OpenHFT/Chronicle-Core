@@ -9,11 +9,42 @@ import net.openhft.chronicle.core.onoes.ExceptionKey;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class AbstractCloseableTest extends CoreTestCommon {
+
+    @Test
+    void independentObserversSeeTheSameOutcomeBeforeAndAfterClose() {
+        MyCloseable resource = new MyCloseable();
+        CompletableFuture<Void> pending = resource.closeCompletion().toCompletableFuture();
+        resource.closeCompletion().toCompletableFuture().cancel(false);
+        assertFalse(pending.isDone());
+        resource.close();
+        pending.join();
+        resource.closeCompletion().toCompletableFuture().join();
+        assertEquals(1, resource.performClose);
+    }
+
+    @Test
+    void lateObserverReceivesOriginalBackgroundCloseFailure() throws Exception {
+        expectException("Error occurred in close method");
+        IllegalStateException fault = new IllegalStateException("injected close failure");
+        AbstractCloseable resource = new AbstractCloseable() {
+            @Override protected boolean shouldPerformCloseInBackground() { return true; }
+            @Override protected void performClose() { throw fault; }
+        };
+        resource.close();
+        BackgroundResourceReleaser.releasePendingResources();
+        ExecutionException failed = assertThrows(ExecutionException.class, () ->
+                resource.closeCompletion().toCompletableFuture().get(5, TimeUnit.SECONDS));
+        assertSame(fault, failed.getCause());
+        assertTrue(resource.isClosed());
+    }
 
     @Test
     void close() throws IllegalStateException {

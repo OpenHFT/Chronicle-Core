@@ -9,6 +9,9 @@ import net.openhft.chronicle.core.OS;
 import net.openhft.chronicle.testframework.process.JavaProcessBuilder;
 import org.junit.jupiter.api.Test;
 
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 
@@ -18,6 +21,29 @@ import static org.junit.jupiter.api.Assumptions.*;
 class BackgroundResourceReleaserTest extends CoreTestCommon {
     private final AtomicLong closed = new AtomicLong();
     private final AtomicLong released = new AtomicLong();
+
+    @Test
+    void scopedBackgroundCloseRestoresTheWorkerContextAndRetainsTheCause() {
+        assumeTrue(BackgroundResourceReleaser.BG_RELEASER);
+        BlockingQueue<Runnable> work = new LinkedBlockingQueue<>();
+        BackgroundResourceReleaser.ReleaseContext scope = new BackgroundResourceReleaser.ReleaseContext(work::add);
+        IllegalStateException fault = new IllegalStateException("scoped close failed");
+        expectException("Error occurred in close method");
+        AbstractCloseable child = new AbstractCloseable() {
+            @Override protected boolean shouldPerformCloseInBackground() { return true; }
+            @Override protected void performClose() {
+                assertTrue(scope.isCurrent());
+                throw fault;
+            }
+        };
+        CompletableFuture<Void> receipt = child.closeCompletion().toCompletableFuture();
+        scope.call(() -> { child.close(); return null; });
+        assertFalse(scope.isCurrent());
+        assertFalse(receipt.isDone());
+        work.remove().run();
+        assertFalse(scope.isCurrent());
+        assertSame(fault, assertThrows(java.util.concurrent.CompletionException.class, receipt::join).getCause());
+    }
 
     @Test
     void testResourcesCleanedUp() throws IllegalStateException {

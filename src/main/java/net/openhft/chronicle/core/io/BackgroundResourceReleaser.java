@@ -8,8 +8,11 @@ import net.openhft.chronicle.core.shutdown.PriorityHook;
 
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Supplier;
 
 /**
  * Performs close and release operations on a background thread.
@@ -127,11 +130,53 @@ public final class BackgroundResourceReleaser {
             release0(runnable);
     }
 
+    /** Internal integration for owners whose close callbacks must never wait for their own release. */
+    @org.jetbrains.annotations.ApiStatus.Internal
+    public static final class ReleaseContext {
+        private static final ThreadLocal<ReleaseContext> CURRENT = new ThreadLocal<>();
+
+        private final Executor executor;
+
+        /** Use an owner's existing workers so a blocking child cannot monopolise the shared releaser. */
+        public ReleaseContext(Executor executor) {
+            this.executor = java.util.Objects.requireNonNull(executor);
+        }
+
+        public boolean isCurrent() {
+            return CURRENT.get() == this;
+        }
+
+        public <T> T call(Supplier<T> operation) {
+            ReleaseContext previous = CURRENT.get();
+            CURRENT.set(this);
+            try {
+                return operation.get();
+            } finally {
+                if (previous == null) CURRENT.remove();
+                else CURRENT.set(previous);
+            }
+        }
+
+        private void release(Object resource) {
+            call(() -> {
+                performRelease(resource, true);
+                return null;
+            });
+        }
+    }
+
     private static void release0(Object o) {
+        ReleaseContext context = ReleaseContext.CURRENT.get();
         COUNTER.incrementAndGet();
-        if (RESOURCES.offer(o))
-            return;
-        performRelease(o, true);
+        if (context != null) {
+            try {
+                context.executor.execute(() -> context.release(o));
+            } catch (RejectedExecutionException rejected) {
+                context.release(o);
+            }
+        } else if (!RESOURCES.offer(o)) {
+            performRelease(o, true);
+        }
     }
 
     /**

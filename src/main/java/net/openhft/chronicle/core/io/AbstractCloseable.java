@@ -12,6 +12,9 @@ import net.openhft.chronicle.core.internal.CloseableUtils;
 import net.openhft.chronicle.core.onoes.ExceptionHandler;
 import net.openhft.chronicle.core.onoes.Slf4jExceptionHandler;
 
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+
 import static net.openhft.chronicle.core.io.BackgroundResourceReleaser.BG_RELEASER;
 
 /**
@@ -53,6 +56,8 @@ public abstract class AbstractCloseable implements ReferenceOwner, ManagedClosea
     private final transient Finalizer finalizer = DISABLE_DISCARD_WARNING ? null : new Finalizer();
     protected transient volatile StackTrace closedHere;
     private transient volatile int closed = 0;
+    private transient volatile CompletableFuture<Void> closeResult;
+    private transient Throwable closeFailure;
     private transient volatile Thread usedByThread;
     private transient volatile StackTrace usedByThreadHere;
     private transient boolean singleThreadedCheckDisabled;
@@ -286,10 +291,39 @@ public abstract class AbstractCloseable implements ReferenceOwner, ManagedClosea
         try {
             performClose();
         } catch (Throwable t) { // NOSONAR
+            closeFailure = t;
             Jvm.warn().on(getClass(), "Error occurred in close method", t);
         } finally {
+            // Publish the failure before publishing CLOSED to a late observer.
             closed = STATE_CLOSED;
+            CompletableFuture<Void> observer = closeResult;
+            if (observer != null)
+                completeObserver(observer);
         }
+    }
+
+    /**
+     * Observes completion of performClose, including an exception from a background
+     * close. Observation does not initiate close or alter the existing close policy.
+     * Cancelling the returned stage does not cancel the close.
+     */
+    public final CompletionStage<Void> closeCompletion() {
+        CompletableFuture<Void> observer;
+        synchronized (this) {
+            if (closeResult == null)
+                closeResult = new CompletableFuture<>();
+            observer = closeResult;
+        }
+        if (closed == STATE_CLOSED)
+            completeObserver(observer);
+        return observer.thenApply(ignored -> null);
+    }
+
+    private void completeObserver(CompletableFuture<Void> observer) {
+        if (closeFailure == null)
+            observer.complete(null);
+        else
+            observer.completeExceptionally(closeFailure);
     }
 
     /**
