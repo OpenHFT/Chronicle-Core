@@ -22,6 +22,8 @@ public final class Maths {
      * Numbers larger than this are whole numbers due to representation error.
      */
     private static final double WHOLE_NUMBER = 1L << 52;
+    // Largest spacing between doubles, measured in rounding steps, for the fractional overloads.
+    private static final double MAX_ULP_IN_ROUNDING_STEPS = 0.001;
     private static final int M0 = 0x5bc80bad;
     private static final int M1 = 0xea7585d7;
     private static final long[] TENS = new long[19];
@@ -69,7 +71,7 @@ public final class Maths {
         if (d < 0)
             return -roundNup(-d, digits);
         final long factor = roundingFactor(digits);
-        if (d >= WHOLE_NUMBER / factor)
+        if (!(d < WHOLE_NUMBER / factor))
             return d;
         final double df = d * factor;
         long ldf = (long) df;
@@ -83,7 +85,17 @@ public final class Maths {
         return tens(digits);
     }
 
+    /**
+     * Returns the decimal scale selected by the nearest tenth of the fractional precision.
+     * Tenths 0-2, 3-5, 6, 7-8, 9 and 10 multiply the integral power of ten by
+     * 1, 2, 4, 5, 8 and 10 respectively.
+     *
+     * @throws IllegalArgumentException if the precision is negative, non-finite or
+     *                                  selects a scale exceeding the positive long range
+     */
     public static long roundingFactor(double digits) {
+        if (!(digits >= 0 && digits < 19))
+            throw new IllegalArgumentException("digits=" + digits);
         int iDigits = (int) digits;
         long ten = tens(iDigits);
 
@@ -104,6 +116,8 @@ public final class Maths {
             case 9:
                 return 8 * ten;
             default:
+                if (ten > Long.MAX_VALUE / 10)
+                    throw new IllegalArgumentException("Unrepresentable rounding factor for digits=" + digits);
                 return 10 * ten;
         }
     }
@@ -118,6 +132,8 @@ public final class Maths {
      */
     public static double ceilN(double d, int digits) {
         final long factor = roundingFactor(digits);
+        if (d == 0.0)
+            return d;
         double ulp = Math.ulp(d);
         double ulp2 = ulp * factor;
         return Math.abs(d) < (double) Long.MAX_VALUE / factor && ulp2 < 1
@@ -150,36 +166,52 @@ public final class Maths {
      */
     public static double roundN(double d, double digits) {
         final long factor = roundingFactor(digits);
-        return Math.abs(d) < (double) Long.MAX_VALUE / factor
+        return Math.abs(d) < WHOLE_NUMBER / factor
                 ? (double) (long) (d < 0 ? d * factor - 0.5 : d * factor + 0.5) / factor : d;
     }
 
     /**
      * Rounds up the given value to the nearest higher number with specified decimal places.
+     * At small magnitudes the initial rounding uses eight additional decimal places.
+     * At larger magnitudes this allows one ulp of adjustment. When an ulp reaches
+     * one thousandth of the selected rounding step, this method returns the input.
      *
      * @param d      the value to ceil
-     * @param digits number of decimal places
-     * @return the ceiled value
+     * @param digits number of decimal places, from 0 to 18; a fractional part selects a step as in {@link #roundingFactor(double)}
+     * @return the ceiled value, or {@code d} if it is too large to round at this precision
+     * @throws IllegalArgumentException if {@code digits} is outside that range
      */
     public static double ceilN(double d, double digits) {
-        final long factor = roundingFactor(digits + 8);
-        final long factor2 = roundingFactor(digits);
-        return Math.abs(d) < WHOLE_NUMBER / factor
-                ? Math.ceil(Math.round(d * factor) / 1e8) / factor2 : d;
+        final long factor = roundingFactor(digits);
+        // Compute the finer rounding scale in double, including values above the long range.
+        final double factor8 = factor * 1e8;
+        if (Math.abs(d) < WHOLE_NUMBER / factor8)
+            return Math.ceil(Math.round(d * factor8) / 1e8) / factor;
+        final double ulp = Math.ulp(d);
+        return Math.abs(d) < (double) Long.MAX_VALUE / factor && ulp * factor < MAX_ULP_IN_ROUNDING_STEPS
+                ? Math.ceil((d - ulp) * factor) / factor : d;
     }
 
     /**
      * Rounds down the given value to the nearest lower number with specified decimal places.
+     * At small magnitudes the initial rounding uses eight additional decimal places.
+     * At larger magnitudes this allows one ulp of adjustment. When an ulp reaches
+     * one thousandth of the selected rounding step, this method returns the input.
      *
      * @param d      the value to floor
-     * @param digits number of decimal places
-     * @return the floored value
+     * @param digits number of decimal places, from 0 to 18; a fractional part selects a step as in {@link #roundingFactor(double)}
+     * @return the floored value, or {@code d} if it is too large to round at this precision
+     * @throws IllegalArgumentException if {@code digits} is outside that range
      */
     public static double floorN(double d, double digits) {
-        final long factor = roundingFactor(digits + 8);
-        final long factor2 = roundingFactor(digits);
-        return Math.abs(d) < WHOLE_NUMBER / factor
-                ? Math.floor(Math.round(d * factor) / 1e8) / factor2 : d;
+        final long factor = roundingFactor(digits);
+        // Compute the finer rounding scale in double, including values above the long range.
+        final double factor8 = factor * 1e8;
+        if (Math.abs(d) < WHOLE_NUMBER / factor8)
+            return Math.floor(Math.round(d * factor8) / 1e8) / factor;
+        final double ulp = Math.ulp(d);
+        return Math.abs(d) < (double) Long.MAX_VALUE / factor && ulp * factor < MAX_ULP_IN_ROUNDING_STEPS
+                ? Math.floor((d + ulp) * factor) / factor : d;
     }
 
     /**
@@ -235,7 +267,7 @@ public final class Maths {
      */
     public static double round2up(double d) {
         if (d < 0)
-            return -round2(-d);
+            return -round2up(-d);
         final double factor = 1e2;
         if (!(d <= WHOLE_NUMBER / factor)) // to handle NaN
             return d;
@@ -272,7 +304,7 @@ public final class Maths {
      */
     public static double round3up(double d) {
         if (d < 0)
-            return -round3(-d);
+            return -round3up(-d);
         final double factor = 1e3;
         if (!(d <= WHOLE_NUMBER / factor)) // to handle NaN
             return d;
@@ -309,7 +341,7 @@ public final class Maths {
      */
     public static double round4up(double d) {
         if (d < 0)
-            return -round4(-d);
+            return -round4up(-d);
         final double factor = 1e4;
         if (!(d <= WHOLE_NUMBER / factor)) // to handle NaN
             return d;
@@ -346,7 +378,7 @@ public final class Maths {
      */
     public static double round5up(double d) {
         if (d < 0)
-            return -round5(-d);
+            return -round5up(-d);
         final double factor = 1e5;
         if (!(d <= WHOLE_NUMBER / factor)) // to handle NaN
             return d;
@@ -384,7 +416,7 @@ public final class Maths {
      */
     public static double round6up(double d) {
         if (d < 0)
-            return -round6(-d);
+            return -round6up(-d);
         final double factor = 1e6;
         if (!(d <= WHOLE_NUMBER / factor)) // to handle NaN
             return d;
@@ -421,7 +453,7 @@ public final class Maths {
      */
     public static double round7up(double d) {
         if (d < 0)
-            return -round7(-d);
+            return -round7up(-d);
         final double factor = 1e7;
         if (!(d <= WHOLE_NUMBER / factor)) // to handle NaN
             return d;
@@ -458,7 +490,7 @@ public final class Maths {
      */
     public static double round8up(double d) {
         if (d < 0)
-            return -round8(-d);
+            return -round8up(-d);
         final double factor = 1e8;
         if (!(d <= WHOLE_NUMBER / factor)) // to handle NaN
             return d;
