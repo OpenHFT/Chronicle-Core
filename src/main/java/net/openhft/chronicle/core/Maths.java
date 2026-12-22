@@ -818,15 +818,22 @@ public final class Maths {
     }
 
     /**
-     * Divide {@code dividend} by divisor, if division is not integral the result is rounded up.
+     * Divide {@code dividend} by divisor; if the division is not integral the magnitude of the result is
+     * rounded up, i.e. the result is rounded away from zero. This differs from {@code Math.ceilDiv}
+     * (rounding towards positive infinity) for negative results.
      * Examples: {@code divideRoundUp(10, 5) == 2}, {@code divideRoundUp(11, 5) == 3},
      * {@code divideRoundUp(-10, 5) == -2}, {@code divideRoundUp(-11, 5) == -3}.
+     * The result is correct for all inputs, including {@code Long.MIN_VALUE} and values near
+     * {@code Long.MAX_VALUE}, except {@code divideRoundUp(Long.MIN_VALUE, -1)}, which overflows to
+     * {@code Long.MIN_VALUE} as {@code Long.MIN_VALUE / -1} does.
      * @throws ArithmeticException if divisor is zero.
-     * @return the rounded up quotient
+     * @return the quotient rounded away from zero
      */
     public static long divideRoundUp(long dividend, long divisor) {
-        int sign = (dividend > 0 ? 1 : -1) * (divisor > 0 ? 1 : -1);
-        return sign * (Math.abs(dividend) + Math.abs(divisor) - 1) / Math.abs(divisor); // NOSONAR
+        long quotient = dividend / divisor;
+        if (dividend % divisor != 0)
+            quotient += (dividend ^ divisor) < 0 ? -1 : 1;
+        return quotient;
     }
 
     /**
@@ -943,7 +950,9 @@ public final class Maths {
      * @param value         The integer value (mantissa), {@code >= 0}
      * @param exponent      The binary exponent (non-zero only when the mantissa overflowed a long)
      * @param negative      Whether the result is negative
-     * @param decimalPlaces The number of decimal places (net of any explicit power-of-ten exponent)
+     * @param decimalPlaces The number of decimal places (net of any explicit power-of-ten exponent);
+     *                      any int is accepted, a zero mantissa always yields a signed zero, and
+     *                      out-of-range magnitudes saturate to a signed zero or infinity
      * @return The value as a double; correctly-rounded within the fast-path domain above, otherwise
      * within 1 ULP (2 ULP at extreme exponents) of correctly-rounded
      */
@@ -961,6 +970,9 @@ public final class Maths {
                     : value * POWERS_OF_TEN[-decimalPlaces];
             return negative ? -result : result;
         }
+        // A zero mantissa is zero at any scale; without this, 0 * 5^n for n >= 442 is 0 * Infinity = NaN.
+        if (value == 0)
+            return negative ? -0.0 : 0.0;
 
         // these numbers were determined empirically.
         int leading =
@@ -991,7 +1003,8 @@ public final class Maths {
                 d = value / Math.pow(5, decimalPlaces);
             }
         } else if (decimalPlaces < -27) {
-            d = value * Math.pow(5, -decimalPlaces);
+            // negate as a double: -Integer.MIN_VALUE overflows back to Integer.MIN_VALUE
+            d = value * Math.pow(5, -(double) decimalPlaces);
 
         } else if (decimalPlaces < 0) {
             double fives = Maths.fives(-decimalPlaces);
@@ -1001,7 +1014,9 @@ public final class Maths {
             d = value;
         }
 
-        double scalb = Math.scalb(d, exponent - decimalPlaces - scale2);
+        // computed as a long so extreme decimalPlaces cannot wrap; scalb saturates well inside the int range
+        long scale = (long) exponent - decimalPlaces - scale2;
+        double scalb = Math.scalb(d, (int) Math.max(Integer.MIN_VALUE, Math.min(Integer.MAX_VALUE, scale)));
         return negative ? -scalb : scalb;
     }
 
