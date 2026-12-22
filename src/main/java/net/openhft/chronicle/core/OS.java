@@ -339,7 +339,8 @@ public final class OS {
         requireNonNegative(offset);
         requirePositive(pageAlignment);
 
-        return (offset + pageAlignment - 1) / pageAlignment * pageAlignment;
+        long remainder = offset % pageAlignment;
+        return remainder == 0 ? offset : Math.addExact(offset, pageAlignment - remainder);
     }
 
     /**
