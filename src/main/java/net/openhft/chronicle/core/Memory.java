@@ -384,6 +384,8 @@ public interface Memory {
 
     /**
      * Reads a partial value from the given byte array starting at the specified offset.
+     * The length must be in the range 0 to 8 and {@code 0 <= offset <= bytes.length - length}.
+     * The caller must validate them; other values are undefined and may access memory outside the array.
      *
      * @param bytes  the source byte array
      * @param offset the starting index in the byte array
@@ -394,6 +396,8 @@ public interface Memory {
 
     /**
      * Reads a partial value from the memory at the given address.
+     * The length must be in the range 0 to 8; other values are undefined.
+     * The caller must validate it and the address range.
      *
      * @param addr   the source memory address
      * @param length the number of bytes to read
@@ -403,6 +407,8 @@ public interface Memory {
 
     /**
      * Writes a partial value to the byte array at the specified offset.
+     * The length must be in the range 0 to 8 and {@code 0 <= offset <= bytes.length - length}.
+     * The caller must validate them; other values are undefined and may access memory outside the array.
      *
      * @param bytes  the destination byte array
      * @param offset the starting index in the byte array
@@ -413,6 +419,8 @@ public interface Memory {
 
     /**
      * Writes a partial value to the memory at the given address.
+     * The length must be in the range 0 to 8; other values are undefined.
+     * The caller must validate it and the address range.
      *
      * @param addr   the destination memory address
      * @param value  the partial value to write

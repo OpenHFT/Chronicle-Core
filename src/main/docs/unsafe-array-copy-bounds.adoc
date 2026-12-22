@@ -28,3 +28,9 @@ it is not required for these runtime checks.
 
 This is a behavioural extraction from https://github.com/OpenHFT/Chronicle-Core/pull/846[PR #846],
 not adoption of its annotation or scanner-comment scheme.
+
+== Caller-validated array access
+
+Callers of the low-level array copy, partial access, fixed-width write and ASCII slice methods must validate their ranges before calling.
+The assertions build with JVM assertions enabled checks the ranges covered by these methods.
+For checked copying between arrays use `System.arraycopy`.
