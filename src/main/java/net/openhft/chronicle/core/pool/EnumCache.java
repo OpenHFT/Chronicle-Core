@@ -55,11 +55,14 @@ public abstract class EnumCache<E> {
     }
 
     /**
-     * Returns the enum instance with the specified name.
+     * Looks up an existing instance by name. For a static enum this delegates
+     * to {@link #valueOf(String)}. A dynamic cache returns {@code null} for
+     * an unknown name and leaves the set of instances unchanged.
      *
-     * @param name the name of the enum instance to be returned.
-     * @return the enum instance with the specified name, or {@code null}
-     *         if no such instance exists.
+     * @param name the name to look up
+     * @return the matching instance, or {@code null} for a missing dynamic
+     *         instance or a null or empty static enum name
+     * @throws IllegalArgumentException for an unknown nonempty static enum name
      */
     public E get(String name) {
         return valueOf(name);
@@ -67,10 +70,17 @@ public abstract class EnumCache<E> {
 
     /**
      * Returns the enum instance with the specified name.
+     * <p>
+     * How a name with no matching instance is handled depends on the implementation:
+     * {@link StaticEnumClass} returns {@code null} for a {@code null} or empty name and throws
+     * {@link IllegalArgumentException} for any other unknown name (an exact, case-sensitive
+     * match as in {@link Enum#valueOf(Class, String)}), while {@link DynamicEnumClass}
+     * creates a new instance for an unknown name.
      *
      * @param name the name of the enum instance to be returned.
-     * @return the enum instance with the specified name, or {@code null}
-     *         if no such instance exists.
+     * @return the enum instance with the specified name, or {@code null} if a static enum
+     *         cache is given a {@code null} or empty name.
+     * @throws IllegalArgumentException for an unknown nonempty static enum name.
      */
     public abstract E valueOf(String name);
 

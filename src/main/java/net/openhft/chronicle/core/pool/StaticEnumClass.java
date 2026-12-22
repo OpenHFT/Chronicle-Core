@@ -44,10 +44,14 @@ public class StaticEnumClass<E extends Enum<E>> extends EnumCache<E> {
 
     /**
      * Returns the enum instance with the specified name. The method returns {@code null}
-     * if the name is {@code null} or empty, or if the instance does not exist.
+     * if the name is {@code null} or empty. Otherwise the lookup follows
+     * {@link Enum#valueOf(Class, String)}: the name must match a constant exactly,
+     * including case and surrounding whitespace.
      *
      * @param name the name of the enum instance to be retrieved.
-     * @return the enum instance with the specified name, or {@code null} if not present.
+     * @return the enum instance with the specified name, or {@code null} if the name is
+     *         {@code null} or empty.
+     * @throws IllegalArgumentException if this enum has no constant with the specified name.
      */
     @Override
     @Nullable

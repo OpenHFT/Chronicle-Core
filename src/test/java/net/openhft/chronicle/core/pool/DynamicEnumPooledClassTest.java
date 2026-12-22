@@ -19,7 +19,9 @@ class DynamicEnumPooledClassTest extends CoreTestCommon {
         assertEquals(YesNo.No, yesNoEnumCache.valueOf("No"));
         assertEquals("[Yes, No]", Arrays.toString(yesNoEnumCache.asArray()));
 
+        assertNull(yesNoEnumCache.get("Maybe"));
         YesNo maybe = yesNoEnumCache.valueOf("Maybe");
+        assertSame(maybe, yesNoEnumCache.get("Maybe"));
         assertEquals("Maybe", maybe.name());
         assertEquals(2, maybe.ordinal());
         assertEquals("[Yes, No, Maybe]", Arrays.toString(yesNoEnumCache.asArray()));

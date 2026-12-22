@@ -68,8 +68,8 @@ It supports both standard Java (static) enums and dynamic enums (which can have 
 * **Factory Method**: `EnumCache.of(Class<E> eClass)` is the primary way to obtain an `EnumCache` instance for a given enum type.
 It automatically provides the correct cache implementation (`StaticEnumClass` for standard enums, `DynamicEnumClass` for enums implementing `CoreDynamicEnum`).
 * **Key Methods**:
-** `valueOf(String name)`: Returns the enum instance for the given name. For `DynamicEnumClass`, it can create new instances if the name is not found.
-** `get(String name)`: Similar to `valueOf`, often an alias.
+** `valueOf(String name)`: Returns the enum instance for the given name. A static cache requires an exact constant name and returns null for a null or empty name. A dynamic cache creates a missing instance.
+** `get(String name)`: Static lookup follows `valueOf`. Dynamic lookup returns null for a missing name and leaves the cache unchanged.
 ** `forIndex(int index)`: Retrieves an enum instance by its ordinal (for static enums) or creation index (for dynamic enums).
 ** `asArray()`: Returns an array containing all known enum instances.
 ** `size()`: Returns the number of enum instances in the cache.
