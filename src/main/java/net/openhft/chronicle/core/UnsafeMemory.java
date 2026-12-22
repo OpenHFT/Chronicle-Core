@@ -4,7 +4,10 @@
 package net.openhft.chronicle.core;
 
 import net.openhft.chronicle.core.internal.Bootstrap;
+import net.openhft.chronicle.core.internal.memory.MemoryFactory;
 import net.openhft.chronicle.core.internal.util.DirectBufferUtil;
+import net.openhft.chronicle.core.spi.OffHeapMemoryProvider;
+import net.openhft.chronicle.core.spi.OffHeapMemoryProviderBootstrap;
 import net.openhft.chronicle.core.util.MisAlignedAssertionError;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -81,12 +84,42 @@ public class UnsafeMemory implements Memory {
             throw new AssertionError(e);
         }
         //noinspection StaticInitializerReferencesSubClass
-        INSTANCE = Bootstrap.isArm0() ? new ARMMemory() : new UnsafeMemory();
+        INSTANCE = selectMemoryInstance();
         MEMORY = INSTANCE;
+    }
+
+    private static UnsafeMemory selectMemoryInstance() {
+        boolean isArm = Bootstrap.isArm0();
+        UnsafeMemory selected = MemoryFactory.selectMemory(
+                isArm,
+                OffHeapMemoryProviderBootstrap.isUnsafeMemoryAccessDenied(),
+                OffHeapMemoryProviderBootstrap.activeProvider());
+        if (selected != null) {
+            return selected;
+        }
+        return isArm ? new ARMMemory() : new UnsafeMemory();
+    }
+
+    /**
+     * @return {@code true} when {@code sun.misc.Unsafe} memory access is denied by the JVM.
+     */
+    public static boolean isUnsafeMemoryAccessDenied() {
+        return OffHeapMemoryProviderBootstrap.isUnsafeMemoryAccessDenied();
+    }
+
+    /**
+     * @return {@code true} when an {@link OffHeapMemoryProvider} is active.
+     */
+    public static boolean useOffHeapProvider() {
+        return OffHeapMemoryProviderBootstrap.activeProvider() != null;
     }
 
     private final AtomicLong nativeMemoryUsed = new AtomicLong();
     private final ObjectToAddress copyMemoryObjectToAddress;
+
+    protected final void addNativeMemoryUsed(long delta) {
+        nativeMemoryUsed.addAndGet(delta);
+    }
 
     /**
      * Creates a new instance of UnsafeMemory.
@@ -151,7 +184,7 @@ public class UnsafeMemory implements Memory {
     public static void putInt(byte[] bytes, int offset, int value) {
         assert SKIP_ASSERTIONS || bytes != null;
         assert SKIP_ASSERTIONS || offset + Integer.BYTES <= bytes.length;
-        UNSAFE.putInt(bytes, ARRAY_BYTE_BASE_OFFSET + offset, value);
+        MEMORY.writeInt(bytes, ARRAY_BYTE_BASE_OFFSET + offset, value);
     }
 
     /**
@@ -180,7 +213,7 @@ public class UnsafeMemory implements Memory {
      */
     public static long unsafeGetLong(long address) {
         assert SKIP_ASSERTIONS || address != 0;
-        return UNSAFE.getLong(address);
+        return MEMORY.readLong(address);
     }
 
     /**
@@ -191,7 +224,7 @@ public class UnsafeMemory implements Memory {
      */
     public static int unsafeGetInt(long address) {
         assert SKIP_ASSERTIONS || address != 0;
-        return UNSAFE.getInt(address);
+        return MEMORY.readInt(address);
     }
 
     /**
@@ -202,7 +235,7 @@ public class UnsafeMemory implements Memory {
      */
     public static byte unsafeGetByte(long address) {
         assert SKIP_ASSERTIONS || address != 0;
-        return UNSAFE.getByte(address);
+        return MEMORY.readByte(address);
     }
 
     /**
@@ -213,7 +246,7 @@ public class UnsafeMemory implements Memory {
      */
     public static void unsafePutLong(long address, long value) {
         assert SKIP_ASSERTIONS || address != 0;
-        UNSAFE.putLong(address, value);
+        MEMORY.writeLong(address, value);
     }
 
     /**
@@ -224,7 +257,7 @@ public class UnsafeMemory implements Memory {
      */
     public static void unsafePutInt(long address, int value) {
         assert SKIP_ASSERTIONS || address != 0;
-        UNSAFE.putInt(address, value);
+        MEMORY.writeInt(address, value);
     }
 
     /**
@@ -235,7 +268,7 @@ public class UnsafeMemory implements Memory {
      */
     public static void unsafePutByte(long address, byte value) {
         assert SKIP_ASSERTIONS || address != 0;
-        UNSAFE.putByte(address, value);
+        MEMORY.writeByte(address, value);
     }
 
     /**
@@ -248,7 +281,7 @@ public class UnsafeMemory implements Memory {
     public static void unsafePutLong(byte[] bytes, int offset, long value) {
         assert SKIP_ASSERTIONS || bytes != null;
         assert SKIP_ASSERTIONS || offset + Long.BYTES <= bytes.length;
-        UNSAFE.putLong(bytes, ARRAY_BYTE_BASE_OFFSET + offset, value);
+        MEMORY.writeLong(bytes, ARRAY_BYTE_BASE_OFFSET + offset, value);
     }
 
     /**
@@ -261,7 +294,7 @@ public class UnsafeMemory implements Memory {
     public static void unsafePutInt(byte[] bytes, int offset, int value) {
         assert SKIP_ASSERTIONS || bytes != null;
         assert SKIP_ASSERTIONS || offset + Integer.BYTES <= bytes.length;
-        UNSAFE.putInt(bytes, ARRAY_BYTE_BASE_OFFSET + offset, value);
+        MEMORY.writeInt(bytes, ARRAY_BYTE_BASE_OFFSET + offset, value);
     }
 
     /**
@@ -274,7 +307,7 @@ public class UnsafeMemory implements Memory {
     public static void unsafePutByte(byte[] bytes, int offset, byte value) {
         assert SKIP_ASSERTIONS || bytes != null;
         assert SKIP_ASSERTIONS || offset + Byte.BYTES <= bytes.length;
-        UNSAFE.putByte(bytes, ARRAY_BYTE_BASE_OFFSET + offset, value);
+        MEMORY.writeByte(bytes, ARRAY_BYTE_BASE_OFFSET + offset, value);
     }
 
     /**
@@ -323,7 +356,11 @@ public class UnsafeMemory implements Memory {
      */
     public static void unsafePutByte(Object obj, long offset, byte value) {
         assert SKIP_ASSERTIONS || obj == null || offset > 0;
-        UNSAFE.putByte(obj, offset, value);
+        if (obj == null) {
+            MEMORY.writeByte(offset, value);
+        } else {
+            MEMORY.writeByte(obj, offset, value);
+        }
     }
 
     /**
@@ -334,7 +371,7 @@ public class UnsafeMemory implements Memory {
      */
     public static byte unsafeGetByte(Object obj, long offset) {
         assert SKIP_ASSERTIONS || obj == null || offset > 0;
-        return UNSAFE.getByte(obj, offset);
+        return obj == null ? MEMORY.readByte(offset) : MEMORY.readByte(obj, offset);
     }
 
     /**
@@ -394,7 +431,11 @@ public class UnsafeMemory implements Memory {
      */
     public static void unsafePutInt(Object obj, long offset, int value) {
         assert SKIP_ASSERTIONS || obj == null || offset > 0;
-        UNSAFE.putInt(obj, offset, value);
+        if (obj == null) {
+            MEMORY.writeInt(offset, value);
+        } else {
+            MEMORY.writeInt(obj, offset, value);
+        }
     }
 
     /**
@@ -406,7 +447,7 @@ public class UnsafeMemory implements Memory {
      */
     public static int unsafeGetInt(Object obj, long offset) {
         assert SKIP_ASSERTIONS || obj == null || offset > 0;
-        return UNSAFE.getInt(obj, offset);
+        return obj == null ? MEMORY.readInt(offset) : MEMORY.readInt(obj, offset);
     }
 
     /**
@@ -442,7 +483,11 @@ public class UnsafeMemory implements Memory {
      */
     public static void unsafePutLong(Object obj, long offset, long value) {
         assert SKIP_ASSERTIONS || obj == null || offset > 0;
-        UNSAFE.putLong(obj, offset, value);
+        if (obj == null) {
+            MEMORY.writeLong(offset, value);
+        } else {
+            MEMORY.writeLong(obj, offset, value);
+        }
     }
 
     /**
@@ -454,7 +499,7 @@ public class UnsafeMemory implements Memory {
      */
     public static long unsafeGetLong(Object obj, long offset) {
         assert SKIP_ASSERTIONS || obj == null || offset > 0;
-        return UNSAFE.getLong(obj, offset);
+        return obj == null ? MEMORY.readLong(offset) : MEMORY.readLong(obj, offset);
     }
 
     /**
@@ -2336,7 +2381,7 @@ public class UnsafeMemory implements Memory {
     static class ARMMemory extends UnsafeMemory {
         /**
          * Reads a volatile short from the provided address.
-         * If the address is not aligned to 2 bytes, a memory fence is enforced before reading.
+         * If the address is not aligned to 2 bytes, load fences enforce acquire ordering around the unaligned read.
          *
          * @param address the address to read from
          * @return the short read from the address
@@ -2347,12 +2392,14 @@ public class UnsafeMemory implements Memory {
             if ((address & 0x1) == 0)
                 return super.readVolatileShort(address);
             UNSAFE.loadFence();
-            return super.readShort(address);
+            short value = super.readShort(address);
+            UNSAFE.loadFence();
+            return value;
         }
 
         /**
          * Writes a volatile short to the provided address.
-         * If the address is not aligned to 2 bytes, the short is written and then a memory fence is enforced.
+         * If the address is not aligned to 2 bytes, store fences enforce release and visibility ordering around the write.
          *
          * @param address the address to write to
          * @param i16     the short to write
@@ -2363,6 +2410,7 @@ public class UnsafeMemory implements Memory {
             if ((address & 0x1) == 0) {
                 super.writeVolatileShort(address, i16);
             } else {
+                UNSAFE.storeFence();
                 super.writeShort(address, i16);
                 UNSAFE.storeFence();
             }
@@ -2370,7 +2418,7 @@ public class UnsafeMemory implements Memory {
 
         /**
          * Reads a volatile short from the object at the provided offset.
-         * If the offset is not aligned to 2 bytes, a memory fence is enforced before reading.
+         * If the offset is not aligned to 2 bytes, load fences enforce acquire ordering around the unaligned read.
          *
          * @param object the object to read from
          * @param offset the offset to read from
@@ -2382,12 +2430,14 @@ public class UnsafeMemory implements Memory {
             if ((offset & 0x1) == 0)
                 return super.readVolatileShort(object, offset);
             UNSAFE.loadFence();
-            return super.readShort(object, offset);
+            short value = super.readShort(object, offset);
+            UNSAFE.loadFence();
+            return value;
         }
 
         /**
          * Writes a volatile short to the object at the provided offset.
-         * If the offset is not aligned to 2 bytes, the short is written and then a memory fence is enforced.
+         * If the offset is not aligned to 2 bytes, store fences enforce release and visibility ordering around the write.
          *
          * @param object the object to write to
          * @param offset the offset to write to
@@ -2399,6 +2449,7 @@ public class UnsafeMemory implements Memory {
             if ((offset & 0x1) == 0) {
                 super.writeVolatileShort(object, offset, i16);
             } else {
+                UNSAFE.storeFence();
                 super.writeShort(object, offset, i16);
                 UNSAFE.storeFence();
             }
@@ -2476,7 +2527,7 @@ public class UnsafeMemory implements Memory {
         /**
          * Reads a volatile int from the specified address.
          * If the address is not aligned to 4 bytes (which is the size of an int),
-         * a memory fence is used to ensure ordering of reads and writes.
+         * load fences enforce acquire ordering around the unaligned read.
          *
          * @param address the memory address to read from
          * @return the int value read from the address
@@ -2487,13 +2538,15 @@ public class UnsafeMemory implements Memory {
             if (safeAlignedInt(address))
                 return super.readVolatileInt(address);
             UNSAFE.loadFence();
-            return super.readInt(address);
+            int value = super.readInt(address);
+            UNSAFE.loadFence();
+            return value;
         }
 
         /**
          * Reads a volatile int from the object at the specified offset.
          * If the offset is not aligned to 4 bytes (which is the size of an int),
-         * a memory fence is used to ensure ordering of reads and writes.
+         * load fences enforce acquire ordering around the unaligned read.
          *
          * @param object the object to read from
          * @param offset the offset to read from
@@ -2505,13 +2558,15 @@ public class UnsafeMemory implements Memory {
             if (safeAlignedInt(offset))
                 return super.readVolatileInt(object, offset);
             UNSAFE.loadFence();
-            return super.readInt(object, offset);
+            int value = super.readInt(object, offset);
+            UNSAFE.loadFence();
+            return value;
         }
 
         /**
          * Reads a volatile float from the specified address.
          * If the address is not aligned to 4 bytes (which is the size of an int),
-         * a memory fence is used to ensure ordering of reads and writes.
+         * load fences enforce acquire ordering around the unaligned int-bits read.
          *
          * @param address the memory address to read from
          * @return the float value read from the address
@@ -2522,13 +2577,35 @@ public class UnsafeMemory implements Memory {
             if (safeAlignedInt(address))
                 return super.readVolatileFloat(address);
             UNSAFE.loadFence();
-            return readFloat(address);
+            int bits = super.readInt(address);
+            UNSAFE.loadFence();
+            return Float.intBitsToFloat(bits);
+        }
+
+        /**
+         * Reads a volatile float from the object at the specified offset.
+         * If the offset is not aligned to 4 bytes (which is the size of an int),
+         * load fences enforce acquire ordering around the unaligned int-bits read.
+         *
+         * @param object the object to read from
+         * @param offset the offset to read from
+         * @return the float value read from the object at the offset
+         */
+        @Override
+        public float readVolatileFloat(Object object, long offset) {
+            assert SKIP_ASSERTIONS || offset > 0;
+            if (safeAlignedInt(offset))
+                return super.readVolatileFloat(object, offset);
+            UNSAFE.loadFence();
+            int bits = super.readInt(object, offset);
+            UNSAFE.loadFence();
+            return Float.intBitsToFloat(bits);
         }
 
         /**
          * Writes a volatile int to the specified address.
          * If the address is not aligned to 4 bytes (which is the size of an int),
-         * the int is written and a store memory fence is used to ensure the ordering of reads and writes.
+         * store fences enforce release and visibility ordering around the unaligned write.
          *
          * @param address the memory address to write to
          * @param i32     the int value to write
@@ -2539,15 +2616,16 @@ public class UnsafeMemory implements Memory {
             if (safeAlignedInt(address)) {
                 super.writeVolatileInt(address, i32);
             } else {
-                UNSAFE.putInt(address, i32);
+                UNSAFE.storeFence();
+                super.writeInt(address, i32);
                 UNSAFE.storeFence();
             }
         }
 
         /**
          * Writes an int to the specified address with ordered/lazy semantics. If the address
-         * is not aligned to 4 bytes (which is the size of an int), the int is written and a
-         * store memory fence is used to ensure the ordering of reads and writes.
+         * is not aligned to 4 bytes (which is the size of an int), a store fence precedes
+         * the unaligned write to enforce release ordering.
          *
          * @param address the memory address to write to
          * @param i32     the int value to write
@@ -2558,15 +2636,15 @@ public class UnsafeMemory implements Memory {
             if (safeAlignedInt(address))
                 super.writeOrderedInt(address, i32);
             else {
-                UNSAFE.putInt(address, i32);
                 UNSAFE.storeFence();
+                super.writeInt(address, i32);
             }
         }
 
         /**
          * Writes a volatile int to the object at the specified offset. If the offset
-         * is not aligned to 4 bytes (which is the size of an int), the int is written and a
-         * store memory fence is used to ensure the ordering of reads and writes.
+         * is not aligned to 4 bytes (which is the size of an int), store fences enforce
+         * release and visibility ordering around the unaligned write.
          *
          * @param object the object to write to
          * @param offset the offset to write at
@@ -2575,18 +2653,19 @@ public class UnsafeMemory implements Memory {
         @Override
         public void writeVolatileInt(Object object, long offset, int i32) {
             assert SKIP_ASSERTIONS || offset > 0;
-            if ((offset & 0x3) == 0)
+            if (safeAlignedInt(offset)) {
                 super.writeVolatileInt(object, offset, i32);
-            else {
-                UNSAFE.putInt(object, offset, i32);
+            } else {
+                UNSAFE.storeFence();
+                super.writeInt(object, offset, i32);
                 UNSAFE.storeFence();
             }
         }
 
         /**
          * Writes an int to the object at the specified offset with ordered/lazy semantics.
-         * If the offset is not aligned to 4 bytes (which is the size of an int), the int is
-         * written and a store memory fence is used to ensure the ordering of reads and writes.
+         * If the offset is not aligned to 4 bytes (which is the size of an int), a store fence
+         * precedes the unaligned write to enforce release ordering.
          *
          * @param object the object to write to
          * @param offset the offset to write at
@@ -2598,14 +2677,14 @@ public class UnsafeMemory implements Memory {
             if (safeAlignedInt(offset)) {
                 super.writeOrderedInt(object, offset, i32);
             } else {
-                UNSAFE.putInt(object, offset, i32);
                 UNSAFE.storeFence();
+                super.writeInt(object, offset, i32);
             }
         }
 
         /**
          * Writes a volatile float to the specified address. If the address is not aligned to
-         * 4 bytes (which is the size of an int), the float is written as a volatile int to the address.
+         * 4 bytes (which is the size of an int), store fences enforce ordering around the int-bits write.
          *
          * @param address the memory address to write to
          * @param f       the float value to write
@@ -2613,10 +2692,33 @@ public class UnsafeMemory implements Memory {
         @Override
         public void writeVolatileFloat(long address, float f) {
             assert SKIP_ASSERTIONS || address != 0;
-            if (safeAlignedInt(address))
+            if (safeAlignedInt(address)) {
                 super.writeVolatileFloat(address, f);
-            else
-                writeVolatileInt(address, Float.floatToRawIntBits(f));
+            } else {
+                UNSAFE.storeFence();
+                super.writeInt(address, Float.floatToRawIntBits(f));
+                UNSAFE.storeFence();
+            }
+        }
+
+        /**
+         * Writes a volatile float to the object at the specified offset. If the offset is not aligned to
+         * 4 bytes (which is the size of an int), store fences enforce ordering around the int-bits write.
+         *
+         * @param object the object to write to
+         * @param offset the offset to write at
+         * @param f      the float value to write
+         */
+        @Override
+        public void writeVolatileFloat(Object object, long offset, float f) {
+            assert SKIP_ASSERTIONS || offset > 0;
+            if (safeAlignedInt(offset)) {
+                super.writeVolatileFloat(object, offset, f);
+            } else {
+                UNSAFE.storeFence();
+                super.writeInt(object, offset, Float.floatToRawIntBits(f));
+                UNSAFE.storeFence();
+            }
         }
 
         /**
@@ -2633,6 +2735,24 @@ public class UnsafeMemory implements Memory {
             assert SKIP_ASSERTIONS || address != 0;
             if (safeAlignedInt(address))
                 return super.addInt(address, increment);
+            throw new MisAlignedAssertionError();
+        }
+
+        /**
+         * Atomically adds the given increment to an int value at the specified offset within the given object.
+         * If the offset is not aligned to 4 bytes (which is the size of an int), a MisAlignedAssertionError is thrown.
+         *
+         * @param object    the object containing the int value
+         * @param offset    the offset of the int value within the object
+         * @param increment the value to add
+         * @return the updated value
+         * @throws MisAlignedAssertionError if the offset is not aligned to 4 bytes
+         */
+        @Override
+        public int addInt(Object object, long offset, int increment) throws MisAlignedAssertionError {
+            assert SKIP_ASSERTIONS || offset > 0;
+            if (safeAlignedInt(offset))
+                return super.addInt(object, offset, increment);
             throw new MisAlignedAssertionError();
         }
 
@@ -2735,9 +2855,11 @@ public class UnsafeMemory implements Memory {
                 throw new IllegalStateException(CANNOT_CHANGE_AT + offset + EXPECTED + expected + WAS + actual);
             } else {
                 UNSAFE.loadFence();
-                int actual = UNSAFE.getInt(address);
+                int actual = super.readInt(address);
+                UNSAFE.loadFence();
                 if (actual == expected) {
-                    UNSAFE.putInt(address, value);
+                    UNSAFE.storeFence();
+                    super.writeInt(address, value);
                     UNSAFE.storeFence();
                     return;
                 }
@@ -2761,16 +2883,18 @@ public class UnsafeMemory implements Memory {
             assert SKIP_ASSERTIONS || object != null;
             assert SKIP_ASSERTIONS || offset > 0;
             if (safeAlignedInt(offset)) {
-                if (UNSAFE.compareAndSwapInt(object, offset, expected, value)) {
+                if (super.compareAndSwapInt(object, offset, expected, value)) {
                     return;
                 }
-                int actual = UNSAFE.getIntVolatile(object, offset);
+                int actual = super.readVolatileInt(object, offset);
                 throw new IllegalStateException("Cannot change " + object.getClass().getSimpleName() + " at " + offset + EXPECTED + expected + WAS + actual);
             } else {
                 UNSAFE.loadFence();
-                int actual = UNSAFE.getInt(object, offset);
+                int actual = super.readInt(object, offset);
+                UNSAFE.loadFence();
                 if (actual == expected) {
-                    UNSAFE.putInt(object, offset, value);
+                    UNSAFE.storeFence();
+                    super.writeInt(object, offset, value);
                     UNSAFE.storeFence();
                     return;
                 }
@@ -2848,8 +2972,8 @@ public class UnsafeMemory implements Memory {
 
         /**
          * Writes the specified long value to the specified memory address using an ordered/lazy write.
-         * If the address is not aligned to 8 bytes (which is the size of a long), it falls back to
-         * an unsafe put and store fence.
+         * If the address is not aligned to 8 bytes (which is the size of a long), a store fence precedes
+         * the unaligned write to enforce release ordering.
          *
          * @param address the memory address
          * @param i       the long value to write
@@ -2860,15 +2984,15 @@ public class UnsafeMemory implements Memory {
             if (safeAlignedLong(address)) {
                 super.writeOrderedLong(address, i);
             } else {
-                UNSAFE.putLong(address, i);
                 UNSAFE.storeFence();
+                super.writeLong(address, i);
             }
         }
 
         /**
          * Reads a volatile long value from the specified memory address.
-         * If the address is not aligned to 8 bytes (which is the size of a long), it performs an unsafe load fence and
-         * a normal read.
+         * If the address is not aligned to 8 bytes (which is the size of a long), load fences enforce
+         * acquire ordering around the unaligned read.
          *
          * @param address the memory address
          * @return the read long value
@@ -2879,13 +3003,15 @@ public class UnsafeMemory implements Memory {
             if (safeAlignedLong(address))
                 return super.readVolatileLong(address);
             UNSAFE.loadFence();
-            return readLong(address);
+            long value = super.readLong(address);
+            UNSAFE.loadFence();
+            return value;
         }
 
         /**
          * Writes the specified long value to the specified offset within the given object using an ordered/lazy write.
-         * If the offset is not aligned to 8 bytes (which is the size of a long), it falls back to
-         * an unsafe put and store fence.
+         * If the offset is not aligned to 8 bytes (which is the size of a long), a store fence precedes
+         * the unaligned write to enforce release ordering.
          *
          * @param object the object containing the long value
          * @param offset the offset of the long value within the object
@@ -2897,15 +3023,15 @@ public class UnsafeMemory implements Memory {
             if (safeAlignedLong(offset)) {
                 super.writeOrderedLong(object, offset, i);
             } else {
-                UNSAFE.putLong(object, offset, i);
                 UNSAFE.storeFence();
+                super.writeLong(object, offset, i);
             }
         }
 
         /**
          * Reads a volatile long value from the specified offset within the given object.
-         * If the offset is not aligned to 8 bytes (which is the size of a long), it performs an unsafe load fence and
-         * a normal read.
+         * If the offset is not aligned to 8 bytes (which is the size of a long), load fences enforce
+         * acquire ordering around the unaligned read.
          *
          * @param object the object containing the long value
          * @param offset the offset of the long value within the object
@@ -2917,13 +3043,15 @@ public class UnsafeMemory implements Memory {
             if (safeAlignedLong(offset))
                 return super.readVolatileLong(object, offset);
             UNSAFE.loadFence();
-            return readLong(object, offset);
+            long value = super.readLong(object, offset);
+            UNSAFE.loadFence();
+            return value;
         }
 
         /**
          * Reads a volatile double value from the specified memory address.
-         * If the address is not aligned to 8 bytes (which is the size of a long), it performs an unsafe load fence and
-         * a normal read.
+         * If the address is not aligned to 8 bytes (which is the size of a long), load fences enforce
+         * acquire ordering around the unaligned long-bits read.
          *
          * @param address the memory address
          * @return the read double value
@@ -2934,12 +3062,35 @@ public class UnsafeMemory implements Memory {
             if (safeAlignedLong(address))
                 return super.readVolatileDouble(address);
             UNSAFE.loadFence();
-            return readDouble(address);
+            long bits = super.readLong(address);
+            UNSAFE.loadFence();
+            return Double.longBitsToDouble(bits);
+        }
+
+        /**
+         * Reads a volatile double value from the specified offset within the given object.
+         * If the offset is not aligned to 8 bytes (which is the size of a long), load fences enforce
+         * acquire ordering around the unaligned long-bits read.
+         *
+         * @param object the object containing the double value
+         * @param offset the offset of the double value within the object
+         * @return the read double value
+         */
+        @Override
+        public double readVolatileDouble(Object object, long offset) {
+            assert SKIP_ASSERTIONS || offset > 0;
+            if (safeAlignedLong(offset))
+                return super.readVolatileDouble(object, offset);
+            UNSAFE.loadFence();
+            long bits = super.readLong(object, offset);
+            UNSAFE.loadFence();
+            return Double.longBitsToDouble(bits);
         }
 
         /**
          * Writes the specified long value to the given object at the specified offset in a volatile manner.
-         * If the offset is not aligned to 8 bytes (which is the size of a long), it performs a non-atomic write and a store fence.
+         * If the offset is not aligned to 8 bytes (which is the size of a long), store fences enforce
+         * release and visibility ordering around the unaligned write.
          *
          * @param object the object containing the long value
          * @param offset the offset of the long value within the object
@@ -2951,14 +3102,16 @@ public class UnsafeMemory implements Memory {
             if (safeAlignedLong(offset)) {
                 super.writeVolatileLong(object, offset, i64);
             } else {
-                writeLong(object, offset, i64);
+                UNSAFE.storeFence();
+                super.writeLong(object, offset, i64);
                 UNSAFE.storeFence();
             }
         }
 
         /**
          * Writes the specified long value to the specified memory address in a volatile manner.
-         * If the address is not aligned to 8 bytes (which is the size of a long), it performs a non-atomic write and a store fence.
+         * If the address is not aligned to 8 bytes (which is the size of a long), store fences enforce
+         * release and visibility ordering around the unaligned write.
          *
          * @param address the memory address
          * @param i64     the long value to write
@@ -2969,14 +3122,16 @@ public class UnsafeMemory implements Memory {
             if (safeAlignedLong(address)) {
                 super.writeVolatileLong(address, i64);
             } else {
-                writeLong(address, i64);
+                UNSAFE.storeFence();
+                super.writeLong(address, i64);
                 UNSAFE.storeFence();
             }
         }
 
         /**
          * Writes the specified double value to the specified memory address in a volatile manner.
-         * If the address is not aligned to 8 bytes (which is the size of a long), it performs a non-atomic write and a store fence.
+         * If the address is not aligned to 8 bytes (which is the size of a long), store fences enforce
+         * release and visibility ordering around the unaligned long-bits write.
          *
          * @param address the memory address
          * @param d       the double value to write
@@ -2984,10 +3139,34 @@ public class UnsafeMemory implements Memory {
         @Override
         public void writeVolatileDouble(long address, double d) {
             assert SKIP_ASSERTIONS || address != 0;
-            if (safeAlignedLong(address))
+            if (safeAlignedLong(address)) {
                 super.writeVolatileDouble(address, d);
-            else
-                writeLong(address, Double.doubleToRawLongBits(d));
+            } else {
+                UNSAFE.storeFence();
+                super.writeLong(address, Double.doubleToRawLongBits(d));
+                UNSAFE.storeFence();
+            }
+        }
+
+        /**
+         * Writes the specified double value to the given object at the specified offset in a volatile manner.
+         * If the offset is not aligned to 8 bytes (which is the size of a long), store fences enforce
+         * release and visibility ordering around the unaligned long-bits write.
+         *
+         * @param object the object containing the double value
+         * @param offset the offset of the double value within the object
+         * @param d      the double value to write
+         */
+        @Override
+        public void writeVolatileDouble(Object object, long offset, double d) {
+            assert SKIP_ASSERTIONS || offset > 0;
+            if (safeAlignedLong(offset)) {
+                super.writeVolatileDouble(object, offset, d);
+            } else {
+                UNSAFE.storeFence();
+                super.writeLong(object, offset, Double.doubleToRawLongBits(d));
+                UNSAFE.storeFence();
+            }
         }
 
         /**

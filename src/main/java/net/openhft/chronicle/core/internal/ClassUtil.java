@@ -80,8 +80,16 @@ public final class ClassUtil {
     public static void setAccessible(@NotNull final AccessibleObject accessibleObject) {
         if (Bootstrap.isJava9Plus())
             try {
-                if (SetAccessibleHolder.setAccessible0_Method == null)
+                if (SetAccessibleHolder.setAccessible0_Method == null) {
+                    try {
+                        accessibleObject.setAccessible(true);
+                    } catch (RuntimeException e) {
+                        if (!"java.lang.reflect.InaccessibleObjectException".equals(e.getClass().getName())) {
+                            throw e;
+                        }
+                    }
                     return;
+                }
                 boolean newFlag = (boolean) SetAccessibleHolder.setAccessible0_Method.invokeExact(accessibleObject, true);
                 assert newFlag;
             } catch (Throwable throwable) {

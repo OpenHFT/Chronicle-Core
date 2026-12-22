@@ -5,8 +5,9 @@ package net.openhft.chronicle.core.io;
 
 import net.openhft.chronicle.core.Jvm;
 import net.openhft.chronicle.core.StackTrace;
-import net.openhft.chronicle.core.UnsafeMemory;
 import net.openhft.chronicle.core.annotation.UsedViaReflection;
+
+import java.util.concurrent.atomic.AtomicIntegerFieldUpdater;
 
 /**
  * Lightweight implementation of {@link MonitorReferenceCounted} used when
@@ -15,11 +16,10 @@ import net.openhft.chronicle.core.annotation.UsedViaReflection;
  */
 public final class VanillaReferenceCounted implements MonitorReferenceCounted {
 
-    private static final long VALUE;
-
-    static {
-        VALUE = UnsafeMemory.unsafeObjectFieldOffset(Jvm.getField(VanillaReferenceCounted.class, "value"));
-    }
+    //! Java 25 --sun-misc-unsafe-memory-access=deny blocks Unsafe.objectFieldOffset in <clinit>;
+    //! AtomicIntegerFieldUpdater stays Java 8+ compatible with zero per-instance allocation.
+    private static final AtomicIntegerFieldUpdater<VanillaReferenceCounted> VALUE_UPDATER =
+            AtomicIntegerFieldUpdater.newUpdater(VanillaReferenceCounted.class, "value");
 
     private final Runnable onRelease;
     private final Class<?> type;
@@ -104,11 +104,11 @@ public final class VanillaReferenceCounted implements MonitorReferenceCounted {
     }
 
     private boolean valueCompareAndSet(int from, int to) {
-        return UnsafeMemory.INSTANCE.compareAndSwapInt(this, VALUE, from, to);
+        return VALUE_UPDATER.compareAndSet(this, from, to);
     }
 
     private int valueGetAndSet(int to) {
-        return UnsafeMemory.INSTANCE.getAndSetInt(this, VALUE, to);
+        return VALUE_UPDATER.getAndSet(this, to);
     }
 
     /**

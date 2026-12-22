@@ -6,6 +6,8 @@ package net.openhft.chronicle.core;
 import net.openhft.chronicle.core.internal.Bootstrap;
 import net.openhft.chronicle.core.io.IORuntimeException;
 import net.openhft.chronicle.core.io.IOTools;
+import net.openhft.chronicle.core.spi.OffHeapMemoryProvider;
+import net.openhft.chronicle.core.spi.OffHeapMemoryProviderBootstrap;
 import net.openhft.chronicle.core.util.ClassLocal;
 import net.openhft.chronicle.core.util.ThrowingFunction;
 import org.jetbrains.annotations.NotNull;
@@ -531,7 +533,44 @@ public final class OS {
         return FDFieldHolder.FD_FIELD;
     }
 
+    private static FileChannel.MapMode mapModeFor(int imode) {
+        if (imode == MAP_RO)
+            return FileChannel.MapMode.READ_ONLY;
+        if (imode == MAP_RW)
+            return FileChannel.MapMode.READ_WRITE;
+        if (imode == MAP_PV)
+            return FileChannel.MapMode.PRIVATE;
+        throw new IllegalArgumentException("Unknown map mode: " + imode);
+    }
+
+    private static long map0Provider(@NotNull OffHeapMemoryProvider provider, @NotNull FileChannel fileChannel,
+                                     int imode, long start, long size) throws IOException {
+        FileChannel.MapMode mode = mapModeFor(imode);
+        long address;
+        try {
+            address = provider.map(fileChannel, mode, start, size);
+        } catch (OutOfMemoryError oome1) {
+            System.gc(); // NOSONAR
+            Jvm.pause(100);
+            try {
+                address = provider.map(fileChannel, mode, start, size);
+            } catch (OutOfMemoryError oome2) {
+                throw new IOException("Map failed", oome2);
+            }
+        }
+        memoryMapped.addAndGet(size);
+        return address;
+    }
+
     static long map0(@NotNull FileChannel fileChannel, int imode, long start, long size) throws IOException {
+        OffHeapMemoryProvider provider = OffHeapMemoryProviderBootstrap.activeProvider();
+        if (provider != null) {
+            return map0Provider(provider, fileChannel, imode, start, size);
+        }
+        if (OffHeapMemoryProviderBootstrap.isUnsafeMemoryAccessDenied()) {
+            throw new IOException(new IllegalStateException(
+                    "sun.misc.Unsafe memory access is denied for OS.map and no OffHeapMemoryProvider is installed on the classpath"));
+        }
         MethodHandle map0 = MAP0_MH.get(fileChannel.getClass());
         final long address = invokeFileChannelMap0(map0, fileChannel, imode, start, size, oome1 -> {
             System.gc(); // NOSONAR
@@ -553,8 +592,18 @@ public final class OS {
      * @throws IOException if the unmap fails
      */
     public static void unmap(long address, long size, int pageSize) throws IOException {
+        final long size2 = pageAlign(size, pageSize);
+        OffHeapMemoryProvider provider = OffHeapMemoryProviderBootstrap.activeProvider();
+        if (provider != null) {
+            if (provider.unmap(address, size2)) {
+                memoryMapped.addAndGet(-size2);
+            }
+            return;
+        }
+        if (OffHeapMemoryProviderBootstrap.isUnsafeMemoryAccessDenied()) {
+            return;
+        }
         try {
-            final long size2 = pageAlign(size, pageSize);
             // n must be used here
             @SuppressWarnings("unused")
             final int n = (int) getUnmapp0Mh().invokeExact(address, size2); // NOSONAR
@@ -562,6 +611,26 @@ public final class OS {
         } catch (Throwable e) {
             throw asAnIOException(e);
         }
+    }
+
+    /**
+     * Synchronizes dirty pages of a provider-owned mapped region covering {@code [address, address + length)}.
+     *
+     * @param address start address inside a mapped region.
+     * @param length  number of bytes to flush.
+     * @return {@code true} if {@code address} belongs to the active {@link OffHeapMemoryProvider} and was flushed;
+     *         {@code false} when no provider is active or {@code address} is legacy-mapped.
+     */
+    public static boolean syncMappedMemory(long address, long length) {
+        OffHeapMemoryProvider provider = OffHeapMemoryProviderBootstrap.activeProvider();
+        return provider != null && provider.syncMappedMemory(address, length);
+    }
+
+    /**
+     * @return {@code true} when an {@link OffHeapMemoryProvider} is active.
+     */
+    public static boolean useOffHeapProvider() {
+        return OffHeapMemoryProviderBootstrap.activeProvider() != null;
     }
 
     private static MethodHandle getUnmapp0Mh() {

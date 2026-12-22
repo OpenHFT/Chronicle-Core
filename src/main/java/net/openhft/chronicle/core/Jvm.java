@@ -1302,10 +1302,17 @@ public final class Jvm {
         }
     }
 
+    private static final String INACCESSIBLE_OBJECT_EXCEPTION_CLASS =
+            "java.lang.reflect.InaccessibleObjectException";
+    private static final AtomicBoolean INTERRUPT_CLOSE_DISABLE_ENCAPSULATED = new AtomicBoolean();
+
     // based on a solution by https://stackoverflow.com/users/9199167/max-vollmer
     // https://stackoverflow.com/a/52262779/57695
     @SuppressWarnings("java:S3011") // Justification: No supported public API; guarded by property and try/catch.
     private static void doNotCloseOnInterrupt9(final Class<?> clazz, final FileChannel fc) {
+        if (INTERRUPT_CLOSE_DISABLE_ENCAPSULATED.get()) {
+            return;
+        }
         try {
             final Field field = AbstractInterruptibleChannel.class.getDeclaredField("interruptor");
             final Class<?> interruptibleClass = field.getType();
@@ -1320,9 +1327,66 @@ public final class Jvm {
                             ci.interrupt();
                         return ObjectUtils.defaultValue(m.getReturnType());
                     }));
-        } catch (NoSuchFieldException | IllegalAccessException | IllegalArgumentException | AssertionError e) {
-            Jvm.warn().on(clazz, "Couldn't disable close on interrupt", e);
+        } catch (IllegalAccessException e) {
+            if (!trySetChannelUninterruptible(fc)) {
+                handleInterruptDisableFailure(clazz, e);
+            }
+        } catch (NoSuchFieldException | IllegalArgumentException | AssertionError e) {
+            handleInterruptDisableFailure(clazz, e);
+        } catch (RuntimeException e) {
+            if (isModuleEncapsulationFailure(e)) {
+                if (!trySetChannelUninterruptible(fc)) {
+                    handleInterruptDisableFailure(clazz, e);
+                }
+            } else {
+                throw e;
+            }
         }
+    }
+
+    private static boolean trySetChannelUninterruptible(final FileChannel fc) {
+        if (fc == null) {
+            return false;
+        }
+        try {
+            final Method method = fc.getClass().getMethod("setUninterruptible");
+            ClassUtil.setAccessible(method);
+            method.invoke(fc);
+            return true;
+        } catch (InvocationTargetException e) {
+            final Throwable target = e.getTargetException();
+            throw Jvm.rethrow(target != null ? target : e);
+        } catch (NoSuchMethodException | IllegalAccessException | RuntimeException | AssertionError e) {
+            return false;
+        }
+    }
+
+    static void handleInterruptDisableFailure(final Class<?> clazz, final Throwable failure) {
+        if (isModuleEncapsulationFailure(failure)) {
+            if (INTERRUPT_CLOSE_DISABLE_ENCAPSULATED.compareAndSet(false, true)) {
+                Jvm.debug().on(clazz, "Couldn't disable close on interrupt", failure);
+            }
+            return;
+        }
+        Jvm.warn().on(clazz, "Couldn't disable close on interrupt", failure);
+    }
+
+    static boolean isModuleEncapsulationFailure(@Nullable final Throwable failure) {
+        for (Throwable cur = failure; cur != null; cur = cur.getCause()) {
+            if (cur instanceof IllegalAccessException
+                    || INACCESSIBLE_OBJECT_EXCEPTION_CLASS.equals(cur.getClass().getName())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static void resetInterruptCloseDisableEncapsulatedForTest() {
+        INTERRUPT_CLOSE_DISABLE_ENCAPSULATED.set(false);
+    }
+
+    static boolean isInterruptCloseDisableEncapsulated() {
+        return INTERRUPT_CLOSE_DISABLE_ENCAPSULATED.get();
     }
 
     /**
@@ -1756,6 +1820,8 @@ public final class Jvm {
                 final Class<?> clz;
                 if (isJava9Plus()) {
                     clz = Class.forName("jdk.internal.misc.VM");
+                    // A value above 0 also tells callers that they may use the internals of String and StringBuilder
+                    getField(String.class, "value").get("");
                 } else {
                     clz = Class.forName("sun.misc.VM");
                 }

@@ -53,9 +53,13 @@ public final class CleanerServiceLocator {
                             Thread.currentThread().getContextClassLoader());
 
             ByteBufferCleanerService cleanerService = null;
+            final boolean unsafeDenied = Jdk9ByteBufferCleanerService.isUnsafeCleanerDenied();
 
             try {
                 for (final ByteBufferCleanerService next : available) {
+                    if (unsafeDenied && next instanceof Jdk9ByteBufferCleanerService) {
+                        continue;
+                    }
                     if (isAllowedInThisMajorVersion(next) &&
                             (cleanerService == null || next.impact().compareTo(cleanerService.impact()) < 0)) {
                         cleanerService = next;
@@ -70,7 +74,13 @@ public final class CleanerServiceLocator {
                 Jvm.warn().on(CleanerServiceLocator.class, "Unable to find suitable cleaner service, falling back to using reflection");
             }
 
-            verifySelectedCleaner(cleanerService);
+            if (unsafeDenied && cleanerService.impact() == ByteBufferCleanerService.Impact.UNAVAILABLE) {
+                cleanerService = Jdk9ByteBufferCleanerService.gcManagedCleaner();
+                Jvm.debug().on(CleanerServiceLocator.class,
+                        "Selected GC-managed ByteBuffer cleaner under Unsafe-deny mode (Unsafe.invokeCleaner denied)");
+            } else {
+                verifySelectedCleaner(cleanerService);
+            }
 
             instance = cleanerService;
             initialised = true;
@@ -136,10 +146,13 @@ public final class CleanerServiceLocator {
             // throwing providers. The JDK cleaner is idempotent; never run its deallocator directly.
             if (buffer != null) {
                 try {
-                    final ByteBufferCleanerService cleanup = Jvm.isJava9Plus()
-                            ? new Jdk9ByteBufferCleanerService()
-                            : new ReflectionBasedByteBufferCleanerService();
-                    cleanup.clean(buffer);
+                    final ByteBufferCleanerService cleanup =
+                            (Jvm.isJava9Plus() && !Jdk9ByteBufferCleanerService.isUnsafeCleanerDenied())
+                                    ? new Jdk9ByteBufferCleanerService()
+                                    : new ReflectionBasedByteBufferCleanerService();
+                    if (cleanup.impact() != ByteBufferCleanerService.Impact.UNAVAILABLE) {
+                        cleanup.clean(buffer);
+                    }
                 } catch (Throwable t) {
                     Jvm.error().on(CleanerServiceLocator.class, "Could not release ByteBuffer cleaner probe", t);
                 }

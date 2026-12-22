@@ -5,12 +5,12 @@ package net.openhft.chronicle.core.io;
 
 import net.openhft.chronicle.core.Jvm;
 import net.openhft.chronicle.core.StackTrace;
-import net.openhft.chronicle.core.UnsafeMemory;
 import net.openhft.chronicle.core.annotation.UsedViaReflection;
-import net.openhft.chronicle.core.internal.ClassUtil;
 import net.openhft.chronicle.core.internal.CloseableUtils;
 import net.openhft.chronicle.core.onoes.ExceptionHandler;
 import net.openhft.chronicle.core.onoes.Slf4jExceptionHandler;
+
+import java.util.concurrent.atomic.AtomicIntegerFieldUpdater;
 
 import static net.openhft.chronicle.core.io.BackgroundResourceReleaser.BG_RELEASER;
 
@@ -36,7 +36,8 @@ public abstract class AbstractCloseable implements ReferenceOwner, ManagedClosea
      */
     protected static final long WARN_NS = (long) (Jvm.getDouble("closeable.warn.secs", 0.02) * 1e9);
 
-    private static final long CLOSED_OFFSET;
+    private static final AtomicIntegerFieldUpdater<AbstractCloseable> CLOSED_UPDATER =
+            AtomicIntegerFieldUpdater.newUpdater(AbstractCloseable.class, "closed");
     private static final int STATE_NOT_CLOSED = 0;
     private static final int STATE_CLOSING = ~0;
     private static final int STATE_CLOSED = 1;
@@ -44,7 +45,6 @@ public abstract class AbstractCloseable implements ReferenceOwner, ManagedClosea
     static {
         if (Jvm.isResourceTracing())
             enableCloseableTracing();
-        CLOSED_OFFSET = UnsafeMemory.unsafeObjectFieldOffset(ClassUtil.getField0(AbstractCloseable.class, "closed", true, false));
     }
 
     private final transient StackTrace createdHere;
@@ -52,6 +52,7 @@ public abstract class AbstractCloseable implements ReferenceOwner, ManagedClosea
     @UsedViaReflection
     private final transient Finalizer finalizer = DISABLE_DISCARD_WARNING ? null : new Finalizer();
     protected transient volatile StackTrace closedHere;
+    @UsedViaReflection
     private transient volatile int closed = 0;
     private transient volatile Thread usedByThread;
     private transient volatile StackTrace usedByThreadHere;
@@ -153,7 +154,7 @@ public abstract class AbstractCloseable implements ReferenceOwner, ManagedClosea
     @Override
     public final void close() {
         assertCloseable();
-        if (!UnsafeMemory.INSTANCE.compareAndSwapInt(this, CLOSED_OFFSET, STATE_NOT_CLOSED, STATE_CLOSING)) {
+        if (!CLOSED_UPDATER.compareAndSet(this, STATE_NOT_CLOSED, STATE_CLOSING)) {
             if (shouldWaitForClosed() && isInUserThread()) {
                 waitForClosed();
             }

@@ -3,22 +3,25 @@
  */
 package net.openhft.chronicle.core.io;
 
+import net.openhft.chronicle.core.Memory;
+import net.openhft.chronicle.core.OS;
 import net.openhft.chronicle.core.UnsafeMemory;
 import sun.misc.Unsafe;
 
 /**
- * Convenience base for memory backed resources using {@link Unsafe}.
- * Not thread-safe. The memory address is set via {@link #address(long)} and the
- * clean-up is performed in {@link #performClose()}.
+ * Convenience base for memory backed resources using {@link Memory}.
+ * Not thread-safe with respect to concurrent {@link #close()}. The memory address is set via
+ * {@link #address(long)} and the clean-up is performed in {@link #performClose()}.
  */
 public abstract class UnsafeCloseable extends AbstractCloseable {
 
     protected long address;
     protected Unsafe unsafe = null;
+    private Memory memory = null;
 
     /**
      * Disable the single-threaded check because these resources are typically
-     * accessed from multiple threads.
+     * accessed from multiple threads while open.
      */
     @SuppressWarnings("this-escape")
     protected UnsafeCloseable() {
@@ -30,12 +33,14 @@ public abstract class UnsafeCloseable extends AbstractCloseable {
      */
     protected void address(long address) {
         this.address = address;
-        unsafe = UnsafeMemory.UNSAFE;
+        this.unsafe = UnsafeMemory.UNSAFE;
+        this.memory = OS.memory();
     }
 
     @Override
     protected void performClose() throws IllegalStateException {
         unsafe = null;
+        memory = null;
     }
 
     /**
@@ -47,7 +52,7 @@ public abstract class UnsafeCloseable extends AbstractCloseable {
      */
     public long getLong() throws ClosedIllegalStateException, ThreadingIllegalStateException {
         try {
-            return unsafe.getLong(address);
+            return memory.readLong(address);
         } catch (NullPointerException e) {
             throwExceptionIfClosed();
             throw e;
@@ -63,7 +68,7 @@ public abstract class UnsafeCloseable extends AbstractCloseable {
      */
     public void setLong(long value) throws ClosedIllegalStateException, ThreadingIllegalStateException {
         try {
-            unsafe.putLong(address, value);
+            memory.writeLong(address, value);
         } catch (NullPointerException e) {
             throwExceptionIfClosed();
             throw e;
@@ -79,7 +84,7 @@ public abstract class UnsafeCloseable extends AbstractCloseable {
      */
     public long getVolatileLong() throws ClosedIllegalStateException, ThreadingIllegalStateException {
         try {
-            return unsafe.getLongVolatile(null, address);
+            return memory.readVolatileLong(address);
         } catch (NullPointerException e) {
             throwExceptionIfClosed();
             throw e;
@@ -95,7 +100,7 @@ public abstract class UnsafeCloseable extends AbstractCloseable {
      */
     public void setVolatileLong(long value) throws ClosedIllegalStateException, ThreadingIllegalStateException {
         try {
-            unsafe.putLongVolatile(null, address, value);
+            memory.writeVolatileLong(address, value);
         } catch (NullPointerException e) {
             throwExceptionIfClosed();
             throw e;
@@ -129,7 +134,7 @@ public abstract class UnsafeCloseable extends AbstractCloseable {
      */
     public void setOrderedLong(long value) throws ClosedIllegalStateException, ThreadingIllegalStateException {
         try {
-            unsafe.putOrderedLong(null, address, value);
+            memory.writeOrderedLong(address, value);
         } catch (NullPointerException e) {
             throwExceptionIfClosed();
             throw e;
@@ -146,7 +151,7 @@ public abstract class UnsafeCloseable extends AbstractCloseable {
      */
     public long addLong(long delta) throws ClosedIllegalStateException, ThreadingIllegalStateException {
         try {
-            return unsafe.getAndAddLong(null, address, delta) + delta;
+            return memory.addLong(address, delta);
         } catch (NullPointerException e) {
             throwExceptionIfClosed();
             throw e;
@@ -182,7 +187,7 @@ public abstract class UnsafeCloseable extends AbstractCloseable {
      */
     public boolean compareAndSwapLong(long expected, long value) throws ClosedIllegalStateException, ThreadingIllegalStateException {
         try {
-            return unsafe.compareAndSwapLong(null, address, expected, value);
+            return memory.compareAndSwapLong(address, expected, value);
         } catch (NullPointerException e) {
             throwExceptionIfClosed();
             throw e;

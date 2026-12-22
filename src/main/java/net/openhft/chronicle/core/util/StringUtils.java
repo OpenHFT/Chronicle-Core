@@ -43,42 +43,59 @@ public final class StringUtils {
     private static final String COUNT_FIELD_NAME = "count";
     private static final String CODER_FIELD_NAME = "coder";
     private static final byte LATIN1_CODER = 0; // java.lang.String.LATIN1
+    private static final byte UTF16_CODER = 1; // java.lang.String.UTF16
 
+    @Nullable
     private static final Field S_VALUE;
+    @Nullable
+    private static final Field SB_VALUE;
+    @Nullable
     private static final Field SB_COUNT;
+    @Nullable
     private static final Field S_CODER;
+    @Nullable
     private static final Field SB_CODER;
     private static final boolean HAS_ONE_BYTE_PER_CHAR;
     private static final long S_VALUE_OFFSET;
     private static final long SB_VALUE_OFFSET;
     private static final long SB_COUNT_OFFSET;
+    private static final long SB_CODER_OFFSET;
     private static final long S_COUNT_OFFSET;
     private static final long MAX_VALUE_DIVIDE_10 = Long.MAX_VALUE / 10;
 
     static {
+        Field sValue = null;
+        Field sCoder = null;
+        boolean hasOneBytePerChar = false;
+        long sValueOffset = -1L;
         try {
-            S_VALUE = String.class.getDeclaredField(VALUE_FIELD_NAME);
-            ClassUtil.setAccessible(S_VALUE);
-            S_VALUE_OFFSET = getMemory().getFieldOffset(S_VALUE);
+            Field declaredValue = String.class.getDeclaredField(VALUE_FIELD_NAME);
+            ClassUtil.setAccessible(declaredValue);
+            sValueOffset = tryFieldOffset(declaredValue);
             if (Bootstrap.isJava9Plus() && Jvm.maxDirectMemory() > 0) {
-                SB_CODER = ClassUtil.getField0(StringBuilder.class.getSuperclass(), CODER_FIELD_NAME, true, true);
-                S_CODER = ClassUtil.getField0(String.class, CODER_FIELD_NAME, true, true);
-                Object a = S_VALUE.get("A");
-                HAS_ONE_BYTE_PER_CHAR = Array.getLength(a) == 1;
+                Object a = declaredValue.get("A");
+                sValue = declaredValue;
+                hasOneBytePerChar = Array.getLength(a) == 1;
+                sCoder = probeAccessibleByteField(
+                        ClassUtil.getField0(String.class, CODER_FIELD_NAME, true, true), "");
             } else {
-                S_CODER = null;
-                SB_CODER = null;
-                HAS_ONE_BYTE_PER_CHAR = false;
+                sValue = probeAccessibleObjectField(declaredValue, "A");
             }
+        } catch (IllegalAccessException ignored) {
+            // Reflection into java.lang.String unavailable (e.g. no --add-opens): fall back to pure Java paths.
         } catch (Exception e) {
             throw new AssertionError(e);
         }
+        S_VALUE = sValue;
+        S_CODER = sCoder;
+        HAS_ONE_BYTE_PER_CHAR = hasOneBytePerChar;
+        S_VALUE_OFFSET = sValueOffset;
 
-        long sCountOffset = -1;
+        long sCountOffset = -1L;
         try {
             Field sCount = String.class.getDeclaredField(COUNT_FIELD_NAME);
             ClassUtil.setAccessible(sCount);
-            sCountOffset = getMemory().getFieldOffset(sCount);
+            sCountOffset = tryFieldOffset(sCount);
         } catch (Exception ignored) {
             // Do nothing
         }
@@ -86,11 +103,64 @@ public final class StringUtils {
 
         try {
             final SbFields sbFields = new SbFields();
+            SB_VALUE = sbFields.sbValue;
             SB_COUNT = sbFields.sbCount;
             SB_VALUE_OFFSET = sbFields.sbValOffset;
             SB_COUNT_OFFSET = sbFields.sbCountOffset;
+            // Read in the same way as the array, so that getStringCoder describes the array from extractBytes.
+            Field sbCoder = Bootstrap.isJava9Plus()
+                    ? ClassUtil.getField0(StringBuilder.class.getSuperclass(), CODER_FIELD_NAME, true, true)
+                    : null;
+            SB_CODER = probeAccessibleByteField(sbCoder, new StringBuilder());
+            SB_CODER_OFFSET = tryFieldOffset(sbCoder);
         } catch (Exception e) {
             throw new AssertionError(e);
+        }
+    }
+
+    private static long tryFieldOffset(@Nullable Field field) {
+        if (field == null)
+            return -1L;
+        try {
+            return getMemory().getFieldOffset(field);
+        } catch (UnsupportedOperationException e) {
+            return -1L;
+        }
+    }
+
+    @Nullable
+    private static Field probeAccessibleObjectField(@Nullable Field field, @NotNull Object target) {
+        if (field == null)
+            return null;
+        try {
+            field.get(target);
+            return field;
+        } catch (IllegalAccessException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    @Nullable
+    private static Field probeAccessibleIntField(@Nullable Field field, @NotNull Object target) {
+        if (field == null)
+            return null;
+        try {
+            field.getInt(target);
+            return field;
+        } catch (IllegalAccessException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    @Nullable
+    private static Field probeAccessibleByteField(@Nullable Field field, @NotNull Object target) {
+        if (field == null)
+            return null;
+        try {
+            field.getByte(target);
+            return field;
+        } catch (IllegalAccessException | RuntimeException e) {
+            return null;
         }
     }
 
@@ -128,7 +198,7 @@ public final class StringUtils {
      * @throws AssertionError if there is an IllegalAccessException or IllegalArgumentException.
      */
     public static void setLength(@NotNull StringBuilder sb, int length) {
-        if (SB_CODER == null || Jvm.maxDirectMemory() == 0) {
+        if (SB_CODER == null || SB_COUNT == null || Jvm.maxDirectMemory() == 0) {
             sb.setLength(length);
             return;
         }
@@ -137,7 +207,7 @@ public final class StringUtils {
         forceLatin1Coder(sb);
         sb.ensureCapacity(length);
         try {
-            SB_COUNT.set(sb, length);
+            SB_COUNT.setInt(sb, length);
         } catch (IllegalAccessException | IllegalArgumentException e) {
             throw new AssertionError(e);
         }
@@ -233,7 +303,7 @@ public final class StringUtils {
     }
 
     public static char[] extractChars(StringBuilder sb) {
-        if (Bootstrap.isJava9Plus()) {
+        if (Bootstrap.isJava9Plus() || SB_VALUE_OFFSET < 0) {
             final char[] data = new char[sb.length()];
             sb.getChars(0, sb.length(), data, 0);
             return data;
@@ -294,17 +364,58 @@ public final class StringUtils {
     private static byte getStringCoderForStringOrStringBuilder(@NotNull CharSequence charSequence) {
         try {
             Field coder;
+            if (charSequence instanceof StringBuilder && SB_CODER == null)
+                return stringBuilderCoderWithoutReflection((StringBuilder) charSequence);
             if (charSequence instanceof String)
                 coder = S_CODER;
             else if (charSequence instanceof StringBuilder)
                 coder = SB_CODER;
             else
                 coder = ClassUtil.getField0(charSequence.getClass(), CODER_FIELD_NAME, true, true);
-            assert coder != null;
+            if (coder == null)
+                return isLatin1(charSequence) ? LATIN1_CODER : UTF16_CODER;
             return coder.getByte(charSequence);
-        } catch (IllegalArgumentException | IllegalAccessException e) {
+        } catch (IllegalAccessException e) {
+            return isLatin1(charSequence) ? LATIN1_CODER : UTF16_CODER;
+        } catch (IllegalArgumentException e) {
             throw new AssertionError(e);
         }
+    }
+
+    /**
+     * The coder must describe the array {@link #extractBytes(StringBuilder)} returns. It cannot be derived from the
+     * text, as a builder that once held a non-Latin-1 character keeps its UTF-16 array. When that array cannot be
+     * read either, UTF-16 is reported so that callers use the methods of the builder.
+     */
+    private static byte stringBuilderCoderWithoutReflection(@NotNull StringBuilder sb) {
+        return SB_CODER_OFFSET >= 0 ? getMemory().readByte(sb, SB_CODER_OFFSET) : UTF16_CODER;
+    }
+
+    private static boolean isLatin1(@NotNull CharSequence cs) {
+        for (int i = 0, len = cs.length(); i < len; i++) {
+            if (cs.charAt(i) > 0xFF)
+                return false;
+        }
+        return true;
+    }
+
+    private static byte[] encodeNativeUtf16(@NotNull CharSequence cs) {
+        int len = cs.length();
+        byte[] out = new byte[len << 1];
+        if (UnsafeMemory.IS_LITTLE_ENDIAN) {
+            for (int i = 0; i < len; i++) {
+                char c = cs.charAt(i);
+                out[i << 1] = (byte) c;
+                out[(i << 1) + 1] = (byte) (c >>> 8);
+            }
+        } else {
+            for (int i = 0; i < len; i++) {
+                char c = cs.charAt(i);
+                out[i << 1] = (byte) (c >>> 8);
+                out[(i << 1) + 1] = (byte) c;
+            }
+        }
+        return out;
     }
 
     @Java9
@@ -320,12 +431,21 @@ public final class StringUtils {
     @Java9
     public static byte[] extractBytes(@NotNull StringBuilder sb) {
         ensureJava9Plus();
-
-        return getMemory().getObject(sb, SB_VALUE_OFFSET);
+        if (SB_VALUE_OFFSET >= 0)
+            return getMemory().getObject(sb, SB_VALUE_OFFSET);
+        if (SB_VALUE != null) {
+            try {
+                return (byte[]) SB_VALUE.get(sb);
+            } catch (IllegalAccessException e) {
+                throw new AssertionError(e);
+            }
+        }
+        throw new UnsupportedOperationException(
+                "Direct StringBuilder buffer access requires --add-opens=java.base/java.lang=ALL-UNNAMED");
     }
 
     public static char[] extractChars(@NotNull String s) {
-        if (Bootstrap.isJava9Plus()) {
+        if (Bootstrap.isJava9Plus() || S_VALUE_OFFSET < 0) {
             return s.toCharArray();
         }
         return getMemory().getObject(s, S_VALUE_OFFSET);
@@ -333,21 +453,41 @@ public final class StringUtils {
 
     @Java9
     public static byte[] extractBytes(@NotNull String s) {
-        if (!HAS_ONE_BYTE_PER_CHAR)
-            return s.getBytes(StandardCharsets.ISO_8859_1);
-        ensureJava9Plus();
-
-        return getMemory().getObject(s, S_VALUE_OFFSET);
+        if (HAS_ONE_BYTE_PER_CHAR) {
+            ensureJava9Plus();
+            if (S_VALUE_OFFSET >= 0)
+                return getMemory().getObject(s, S_VALUE_OFFSET);
+            if (S_VALUE != null) {
+                try {
+                    return (byte[]) S_VALUE.get(s);
+                } catch (IllegalAccessException e) {
+                    throw new AssertionError(e);
+                }
+            }
+        }
+        return isLatin1(s) ? s.getBytes(StandardCharsets.ISO_8859_1) : encodeNativeUtf16(s);
     }
 
     public static void setCount(@NotNull StringBuilder sb, int count) {
-        getMemory().writeInt(sb, SB_COUNT_OFFSET, count);
+        if (SB_COUNT_OFFSET >= 0) {
+            getMemory().writeInt(sb, SB_COUNT_OFFSET, count);
+            return;
+        }
+        if (SB_COUNT != null) {
+            try {
+                SB_COUNT.setInt(sb, count);
+                return;
+            } catch (IllegalAccessException e) {
+                throw new AssertionError(e);
+            }
+        }
+        sb.setLength(count);
     }
 
     @NotNull
     @SuppressWarnings("java:S3011") // Justification: On legacy JDKs, reflection avoids extra copy; guarded by property.
     public static String newString(char @NotNull [] chars) {
-        if (Bootstrap.isJava9Plus()) {
+        if (Bootstrap.isJava9Plus() || S_VALUE == null) {
             return new String(chars);
         }
         //noinspection RedundantStringConstructorCall
@@ -371,7 +511,7 @@ public final class StringUtils {
     @Java9
     @NotNull
     public static String newStringFromBytes(byte @NotNull [] bytes) {
-        if (!HAS_ONE_BYTE_PER_CHAR)
+        if (!HAS_ONE_BYTE_PER_CHAR || S_VALUE == null)
             return new String(bytes, StandardCharsets.ISO_8859_1);
         ensureJava9Plus();
         //noinspection RedundantStringConstructorCall
@@ -380,7 +520,7 @@ public final class StringUtils {
             S_VALUE.set(str, bytes);
             return str;
         } catch (Exception e) {
-            throw new AssertionError(e);
+            return new String(bytes, StandardCharsets.ISO_8859_1);
         }
     }
 
@@ -462,27 +602,32 @@ public final class StringUtils {
 
     private static final class SbFields {
 
-        private Field sbValue;
-        private long sbValOffset;
-        private Field sbCount;
-        private long sbCountOffset;
+        @Nullable
+        private final Field sbValue;
+        private final long sbValOffset;
+        @Nullable
+        private final Field sbCount;
+        private final long sbCountOffset;
 
         public SbFields() throws ClassNotFoundException, NoSuchFieldException {
+            Field rawValue;
+            Field rawCount;
             try {
-                sbValue = Class.forName("java.lang.AbstractStringBuilder").getDeclaredField(VALUE_FIELD_NAME);
-                ClassUtil.setAccessible(sbValue);
-                sbValOffset = getMemory().getFieldOffset(sbValue);
-                sbCount = Class.forName("java.lang.AbstractStringBuilder").getDeclaredField(COUNT_FIELD_NAME);
-                ClassUtil.setAccessible(sbCount);
-                sbCountOffset = getMemory().getFieldOffset(sbCount);
+                rawValue = Class.forName("java.lang.AbstractStringBuilder").getDeclaredField(VALUE_FIELD_NAME);
+                ClassUtil.setAccessible(rawValue);
+                rawCount = Class.forName("java.lang.AbstractStringBuilder").getDeclaredField(COUNT_FIELD_NAME);
+                ClassUtil.setAccessible(rawCount);
             } catch (NoSuchFieldException e) {
-                sbValue = Class.forName("java.lang.StringBuilder").getDeclaredField(VALUE_FIELD_NAME);
-                ClassUtil.setAccessible(sbValue);
-                sbValOffset = getMemory().getFieldOffset(sbValue);
-                sbCount = Class.forName("java.lang.StringBuilder").getDeclaredField(COUNT_FIELD_NAME);
-                ClassUtil.setAccessible(sbCount);
-                sbCountOffset = getMemory().getFieldOffset(sbCount);
+                rawValue = Class.forName("java.lang.StringBuilder").getDeclaredField(VALUE_FIELD_NAME);
+                ClassUtil.setAccessible(rawValue);
+                rawCount = Class.forName("java.lang.StringBuilder").getDeclaredField(COUNT_FIELD_NAME);
+                ClassUtil.setAccessible(rawCount);
             }
+            StringBuilder probe = new StringBuilder();
+            this.sbValOffset = tryFieldOffset(rawValue);
+            this.sbCountOffset = tryFieldOffset(rawCount);
+            this.sbValue = probeAccessibleObjectField(rawValue, probe);
+            this.sbCount = probeAccessibleIntField(rawCount, probe);
         }
     }
 

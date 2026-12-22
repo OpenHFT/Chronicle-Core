@@ -3,6 +3,8 @@
  */
 package net.openhft.chronicle.core.internal.util;
 
+import net.openhft.chronicle.core.spi.OffHeapMemoryProvider;
+import net.openhft.chronicle.core.spi.OffHeapMemoryProviderBootstrap;
 import sun.nio.ch.DirectBuffer;
 
 import java.nio.ByteBuffer;
@@ -38,6 +40,10 @@ public final class DirectBufferUtil {
      */
     public static void cleanIfInstanceOfDirectBuffer(final ByteBuffer buffer) {
         requireNonNull(buffer);
+        OffHeapMemoryProvider provider = OffHeapMemoryProviderBootstrap.activeProvider();
+        if (provider != null && buffer.isDirect() && provider.cleanDirectBuffer(buffer)) {
+            return;
+        }
         if (buffer instanceof DirectBuffer) {
             ((DirectBuffer) buffer).cleaner().clean();
         }
@@ -52,10 +58,21 @@ public final class DirectBufferUtil {
      * @throws ClassCastException   if the provided {@code buffer } is not an instance of sun.nio.ch.DirectBuffer
      */
     public static long addressOrThrow(final ByteBuffer buffer) {
+        requireNonNull(buffer);
+        OffHeapMemoryProvider provider = OffHeapMemoryProviderBootstrap.activeProvider();
+        if (provider != null) {
+            if (!buffer.isDirect()) {
+                throw new ClassCastException("ByteBuffer is not direct: " + buffer.getClass().getName());
+            }
+            return provider.directBufferAddress(buffer);
+        }
         try {
-            requireNonNull(buffer);
             return ((DirectBuffer) buffer).address();
         } catch (IllegalAccessError e) {
+            if (OffHeapMemoryProviderBootstrap.isUnsafeMemoryAccessDenied() && buffer.isDirect()) {
+                throw new IllegalStateException(
+                        "sun.misc.Unsafe / DirectBuffer access is denied and no OffHeapMemoryProvider is installed", e);
+            }
             throw new ClassCastException(e.toString());
         }
     }
