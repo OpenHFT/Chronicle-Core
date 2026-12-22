@@ -110,12 +110,7 @@ public class Histogram implements NanoSampler {
                 && fractionBits == h.fractionBits
                 && floor == h.floor))
             return false;
-        int size = powersOf2 << fractionBits;
-        for (int i = 0; i < size; i++) {
-            if (sampleCount[i] != h.sampleCount[i])
-                return false;
-        }
-        return true;
+        return Arrays.equals(sampleCount, h.sampleCount);
     }
 
     @Override
@@ -157,6 +152,28 @@ public class Histogram implements NanoSampler {
             sampleCount = new int[minSampleCountLength];
     }
 
+    /**
+     * Restores the exact bucket range of a recorded histogram, including a partial final power of two.
+     * The supplied counts become this histogram's live storage. The caller must relinquish the array.
+     *
+     * @param fractionBits number of fraction bits per bucket, from zero through thirty
+     * @param overRange recorded number of above-range samples
+     * @param totalCount recorded sample total
+     * @param floor recorded floor in bucket units
+     * @param counts recorded buckets in ascending order, empty for an overflow-only histogram
+     * @throws IllegalArgumentException if the fraction bit count is outside zero through thirty
+     */
+    public void initFromSamples(int fractionBits, long overRange, long totalCount, long floor, @NotNull int[] counts) {
+        if (fractionBits < 0 || fractionBits > 30)
+            throw new IllegalArgumentException("Invalid histogram range: fractionBits=" + fractionBits + ", buckets=" + counts.length);
+        this.powersOf2 = 1 + ((counts.length - 1) >> fractionBits);
+        this.fractionBits = fractionBits;
+        this.overRange = overRange;
+        this.totalCount = totalCount;
+        this.floor = floor;
+        this.sampleCount = counts;
+    }
+
     public int fractionBits() {
         return fractionBits;
     }
@@ -181,11 +198,14 @@ public class Histogram implements NanoSampler {
      * and fraction bits as this one.
      *
      * @param h the other histogram
+     * @throws IllegalArgumentException if the two histograms have different physical bucket counts
      * @throws AssertionError if the other histogram does not have the same number of powers of 2 and fraction bits
      * @throws IllegalStateException if a merged bucket would exceed {@link Integer#MAX_VALUE}.
      *                               The destination retains its previous counts.
      */
     public void add(@NotNull Histogram h) {
+        if (sampleCount.length != h.sampleCount.length)
+            throw new IllegalArgumentException("Histograms cover different bucket ranges");
         assert powersOf2 == h.powersOf2;
         assert fractionBits == h.fractionBits;
         for (int i = 0; i < sampleCount.length; i++) {
@@ -208,16 +228,17 @@ public class Histogram implements NanoSampler {
      *                               samples. The sample is excluded from the total.
      */
     public int sample(double time) {
-        int bucket = (int) ((Double.doubleToRawLongBits(time) >> (52 - fractionBits)) - floor);
+        long bucket = bucketFor(time);
         if (bucket >= sampleCount.length)
             overRange++;
         else if (bucket >= 0) {
-            if (sampleCount[bucket] == Integer.MAX_VALUE)
-                throw bucketOverflow(bucket);
-            sampleCount[bucket]++;
+            int index = (int) bucket;
+            if (sampleCount[index] == Integer.MAX_VALUE)
+                throw bucketOverflow(index);
+            sampleCount[index]++;
         }
         totalCount++;
-        return bucket;
+        return clampBucketIndex(bucket);
     }
 
     private static IllegalStateException bucketOverflow(int bucket) {
@@ -282,9 +303,26 @@ public class Histogram implements NanoSampler {
      * @return the percentage of values less than the given time
      */
     public double percentageLessThan(double time) {
-        int bucket = (int) ((Double.doubleToRawLongBits(time) >> (52 - fractionBits)) - floor);
-        long perthousand = 1000L * IntStream.rangeClosed(0, bucket).mapToLong(i -> sampleCount[i]).sum() / totalCount;
+        long bucket = bucketFor(time);
+        long count = (bucket < 0 || sampleCount.length == 0)
+                ? 0L
+                : IntStream.rangeClosed(0, (int) Math.min(bucket, (long) sampleCount.length - 1))
+                .mapToLong(i -> sampleCount[i])
+                .sum();
+        long perthousand = 1000L * count / totalCount;
         return perthousand / 10.0;
+    }
+
+    private long bucketFor(double time) {
+        return (Double.doubleToRawLongBits(time) >> (52 - fractionBits)) - floor;
+    }
+
+    private static int clampBucketIndex(long bucket) {
+        if (bucket > Integer.MAX_VALUE)
+            return Integer.MAX_VALUE;
+        if (bucket < Integer.MIN_VALUE)
+            return Integer.MIN_VALUE;
+        return (int) bucket;
     }
 
     /**
