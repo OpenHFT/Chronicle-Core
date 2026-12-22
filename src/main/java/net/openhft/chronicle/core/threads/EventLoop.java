@@ -6,6 +6,8 @@ package net.openhft.chronicle.core.threads;
 import net.openhft.chronicle.core.Jvm;
 import net.openhft.chronicle.core.io.Closeable;
 
+import java.util.concurrent.RejectedExecutionException;
+
 /**
  * EventLoop represents an event-driven loop responsible for processing {@link EventHandler EventHandlers}.
  * <p>
@@ -19,8 +21,8 @@ import net.openhft.chronicle.core.io.Closeable;
  * call handlers directly rather than using an {@code invokeAndWait}-style
  * mechanism.
  * <p>
- * Calling {@link #addHandler(EventHandler)} after {@link #stop()} results in an
- * {@link IllegalStateException}.
+ * Once shutdown begins, {@link #addHandler(EventHandler)} rejects new handlers
+ * with {@link RejectedExecutionException}.
  * <p>
  * {@link HandlerPriority Handler priorities} control the relative frequency of
  * handler invocation. The following table shows the approximate call frequency
@@ -51,16 +53,18 @@ public interface EventLoop extends Closeable {
     String name();
 
     /**
-     * Adds a handler to the event loop to be executed. The event loop should execute
-     * handlers in order of their priority. Handlers with the same priority have no
-     * guarantee of execution order. Handlers will not be executed before {@link #start()}
-     * has been called.
+     * Registers a handler for execution according to its {@link EventHandler#priority() priority}.
+     * Handlers may be registered before {@link #start()}, but their actions run only
+     * after the loop starts. Execution order within a priority is unspecified.
+     * <p>
+     * If registration races with {@link #stop()} or {@link #close()}, the loop
+     * assumes responsibility for cleaning up an accepted handler. If the loop
+     * rejects the registration, the caller remains responsible for cleanup.
      *
-     * @param handler The handler to be added to the event loop.
-     * @throws IllegalStateException if the event loop has been {@link #stop() stopped}
-     *                               or {@link #close() closed}.
+     * @param handler the handler to register
+     * @throws RejectedExecutionException if the loop is stopping, stopped, closing or closed
      */
-    void addHandler(EventHandler handler);
+    void addHandler(EventHandler handler) throws RejectedExecutionException;
 
     /**
      * Starts the event loop. Once the event loop is started, it begins executing handlers.
