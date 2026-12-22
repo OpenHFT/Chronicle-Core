@@ -151,6 +151,53 @@ class ObjectUtilsTest extends CoreTestCommon {
         // Assuming MyEnum is an enum class with a constant MY_VALUE
         MyEnum result = ObjectUtils.valueOfIgnoreCase(MyEnum.class, "my_value");
         assertEquals(MyEnum.MY_VALUE, result);
+        assertEquals(TwoValueEnum.FIRST, ObjectUtils.valueOfIgnoreCase(TwoValueEnum.class, "first"));
+        assertEquals(TwoValueEnum.SECOND, ObjectUtils.convertTo(TwoValueEnum.class, "second"));
+    }
+
+    @Test
+    void valueOfIgnoreCaseRejectsBracedTextForMultiConstantEnum() {
+        for (String braced : new String[]{"{}", "{FIRST}", "{FOO}"}) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> ObjectUtils.valueOfIgnoreCase(TwoValueEnum.class, braced), braced);
+            assertThrows(IllegalArgumentException.class,
+                    () -> ObjectUtils.convertTo(TwoValueEnum.class, braced), braced);
+            assertThrows(IllegalArgumentException.class,
+                    () -> ObjectUtils.convertTo(TwoValueEnum.class, new StringBuilder(braced)), braced);
+        }
+    }
+
+    @Test
+    void valueOfIgnoreCaseAllowsEmptyBracesOnlyForSingleConstantEnum() {
+        for (String emptyBraced : new String[]{"{}", "{ }", "{\n}"}) {
+            assertEquals(MyEnum.MY_VALUE, ObjectUtils.valueOfIgnoreCase(MyEnum.class, emptyBraced), emptyBraced);
+            assertEquals(MyEnum.MY_VALUE, ObjectUtils.convertTo(MyEnum.class, emptyBraced), emptyBraced);
+        }
+        for (String nonEmptyBraced : new String[]{"{MY_VALUE}", "{FOO}"}) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> ObjectUtils.valueOfIgnoreCase(MyEnum.class, nonEmptyBraced), nonEmptyBraced);
+            assertThrows(IllegalArgumentException.class,
+                    () -> ObjectUtils.convertTo(MyEnum.class, nonEmptyBraced), nonEmptyBraced);
+            assertThrows(IllegalArgumentException.class,
+                    () -> ObjectUtils.convertTo(MyEnum.class, new StringBuilder(nonEmptyBraced)), nonEmptyBraced);
+        }
+    }
+
+    @Test
+    void convertToCharacterRejectsTextLongerThanOneCharacter() {
+        for (String s : new String[]{"abc", "ab", new String(Character.toChars(0x1F600))}) {
+            assertThrows(ClassCastException.class, () -> ObjectUtils.convertTo(Character.class, s), s);
+            assertThrows(ClassCastException.class, () -> ObjectUtils.convertTo(char.class, new StringBuilder(s)), s);
+        }
+        assertThrows(ClassCastException.class, () -> ObjectUtils.convertTo(Character.class, 65));
+        assertEquals('7', (char) ObjectUtils.convertTo(Character.class, 7));
+        assertEquals('a', (char) ObjectUtils.convertTo(Character.class, "a"));
+    }
+
+    @Test
+    void convertToCharFromEmptyTextIsTheDefaultChar() {
+        assertEquals('\0', (char) ObjectUtils.convertTo(char.class, ""));
+        assertNull(ObjectUtils.convertTo(Character.class, ""));
     }
 
     @Test
@@ -299,6 +346,11 @@ class ObjectUtilsTest extends CoreTestCommon {
     // Define MyEnum or use an existing enum for testing
     enum MyEnum {
         MY_VALUE
+    }
+
+    enum TwoValueEnum {
+        FIRST,
+        SECOND
     }
 
     static class ImplementingClass implements IgnoresEverything {

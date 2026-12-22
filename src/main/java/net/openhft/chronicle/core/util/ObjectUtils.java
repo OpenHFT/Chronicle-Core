@@ -295,6 +295,10 @@ public final class ObjectUtils {
 
     /**
      * Converts an object to the desired class if possible.
+     * A text value for a character target must contain at most one UTF-16 code unit.
+     * Empty text gives {@code null} for {@link Character} or the zero character for {@code char}.
+     * Longer text throws {@link ClassCastException}.
+     * Enum conversions reject braced text ({@code "{...}"}) with {@link IllegalArgumentException}, except empty/whitespace braces ({@code "{}"}) for single-constant singleton enums.
      *
      * @param eClass The target class to convert to.
      * @param o      The object to be converted.
@@ -338,20 +342,37 @@ public final class ObjectUtils {
 
     /**
      * Returns the enum constant of the specified enum class with the specified name, case is ignored.
+     * Empty or whitespace-only braces ({@code "{}"}, {@code "{ }"}) are accepted only for single-constant
+     * singleton enums (preserving persisted Wire singleton compatibility). All braced text for multi-constant
+     * or empty enums, as well as any non-empty braced text (such as {@code "{NAME}"}), is rejected with
+     * {@link IllegalArgumentException}.
      *
      * @param eClass The enum class.
      * @param name   The name of the enum constant to be returned.
      * @param <E>    The type of the enum.
      * @return The enum constant of the specified enum class with the specified name.
+     * @throws IllegalArgumentException If {@code name} is rejected braced text or does not match a constant of {@code eClass}.
      */
     @NotNull
     public static <E extends Enum<E>> E valueOfIgnoreCase(@NotNull Class<E> eClass, @NotNull String name) {
+        if (name.startsWith("{") && name.endsWith("}")) {
+            E[] constants = eClass.getEnumConstants();
+            if (constants != null && constants.length == 1 && isBlankBetweenBraces(name))
+                return constants[0];
+            throw new IllegalArgumentException("Braced enum text is not supported for " + eClass.getName() + ": " + name);
+        }
         final Map<String, Enum<?>> map = CASE_IGNORE_LOOKUP.get(eClass);
-        if (name.startsWith("{") && name.endsWith("}"))
-            return getSingletonForEnum(eClass);
         @SuppressWarnings("unchecked")
         @NotNull final E anEnum = (E) map.get(name);
         return anEnum == null ? EnumCache.of(eClass).valueOf(name) : anEnum;
+    }
+
+    private static boolean isBlankBetweenBraces(@NotNull String name) {
+        for (int i = 1, end = name.length() - 1; i < end; i++) {
+            if (!Character.isWhitespace(name.charAt(i)))
+                return false;
+        }
+        return true;
     }
 
     /**
@@ -382,6 +403,7 @@ public final class ObjectUtils {
      * @throws IllegalArgumentException If an illegal argument is provided.
      */
     static <E> E convertTo0(Class<E> eClass, @Nullable Object o) throws NumberFormatException {
+        final boolean primitive = eClass.isPrimitive();
         @SuppressWarnings("unchecked")
         Class<E> eClass0 = (Class<E>) primToWrapper(eClass);
         eClass = eClass0;
@@ -392,7 +414,7 @@ public final class ObjectUtils {
             return (E) valueOfIgnoreCase((Class) eClass, o.toString());
         }
         if (o instanceof CharSequence) {
-            return convertCharSequence(eClass, (CharSequence) o);
+            return convertCharSequence(eClass, (CharSequence) o, primitive);
         }
         if (Number.class.isAssignableFrom(eClass)) {
             return (E) convertToNumber(eClass, o);
@@ -433,18 +455,23 @@ public final class ObjectUtils {
         return null;
     }
 
+    /**
+     * Converts text to {@code eClass}. For a {@code Character} target the text must hold at most one character:
+     * empty text gives {@code null}, or {@code '\0'} for a {@code char} target, and longer text is rejected.
+     */
     @Nullable
-    private static <E> E convertCharSequence(Class<E> eClass, CharSequence o) {
+    private static <E> E convertCharSequence(Class<E> eClass, CharSequence o, boolean primitive) {
         @Nullable CharSequence cs = o;
         if (Character.class.equals(eClass)) {
-            if (cs.length() > 0)
-                try {
+            switch (cs.length()) {
+                case 0:
+                    return primitive ? (E) Character.valueOf((char) 0) : null;
+                case 1:
                     return (E) (Character) cs.charAt(0);
-                } catch (IndexOutOfBoundsException e) {
-                    throw new AssertionError(e);
-                }
-            else
-                return null;
+                default:
+                    throw new ClassCastException("Unable to convert " + o.getClass() + " " + o + " to " + eClass
+                            + ": more than one character");
+            }
         }
         @NotNull String s = cs.toString();
         if (eClass == String.class)
