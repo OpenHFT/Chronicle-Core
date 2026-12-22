@@ -100,26 +100,31 @@ public final class IOTools {
     // File operations
 
     /**
-     * Attempts to delete a directory with its files. If the directory or any
-     * subdirectories contain directories themselves, the method will stop at the
-     * first layer of directories and will not delete them.
+     * Deletes the path using the depth and link rules of {@link #shallowDeleteDirWithFiles(File)}.
      *
-     * @param directory The directory to be deleted
-     * @return true if deletion is successful, false otherwise
-     * @throws IORuntimeException if an I/O error occurs
+     * @param directory directory or link to remove
+     * @return true if the root entry was deleted
+     * @throws AssertionError if a real directory occurs more than one level below the root
+     * @throws IORuntimeException if removing a root symbolic link raises an I/O error
      */
     public static boolean shallowDeleteDirWithFiles(@NotNull String directory) throws IORuntimeException {
         return shallowDeleteDirWithFiles(new File(directory));
     }
 
     /**
-     * Attempts to delete a directory with its files. If the directory or any
-     * subdirectories contain directories themselves, the method will stop at the
-     * first layer of directories and will not delete them.
+     * Deletes the directory, its files and one level of subdirectories with their files.
+     * Symbolic links are removed as directory entries. Their targets are preserved.
+     * A root link is itself removed, even when its target is a directory.
+     * <p>
+     * If an immediate subdirectory contains a real directory, the call throws before deleting
+     * files in that subdirectory or files directly under the root. Earlier siblings in
+     * {@link File#listFiles()} order may already have been deleted.
      *
-     * @param dir The directory to be deleted
-     * @return true if deletion is successful, false otherwise
-     * @throws IORuntimeException if an I/O error occurs
+     * @param dir directory or link to remove
+     * @return true if the root entry was deleted, false if its contents could not be listed
+     *         or the root could not be deleted (for example, because an entry remains)
+     * @throws AssertionError if a real directory occurs more than one level below the root
+     * @throws IORuntimeException if removing a root symbolic link raises an I/O error
      */
     public static boolean shallowDeleteDirWithFiles(@NotNull File dir) throws IORuntimeException {
         return deleteDirWithFiles(dir, 1);
@@ -139,24 +144,25 @@ public final class IOTools {
     }
 
     /**
-     * Attempts to delete the specified directory and its files recursively up to a
-     * given depth. If the depth limit is reached, an {@link AssertionError} is thrown.
+     * Attempts deletion using {@link #deleteDirWithFiles(File, int)} with a depth of {@code maxDepth}.
      *
-     * @param dir      The directory to be deleted
-     * @param maxDepth The maximum depth of directories to be deleted
-     * @return true if deletion is successful, false otherwise
-     * @throws IORuntimeException if an I/O error occurs
+     * @param dir directory or link to remove
+     * @param maxDepth permitted number of directory levels below the root
+     * @return true if the root entry was deleted
+     * @throws AssertionError if a real directory occurs below the permitted depth
+     * @throws IORuntimeException if removing a root symbolic link raises an I/O error
      */
     public static boolean deleteDirWithFiles(@NotNull String dir, int maxDepth) throws IORuntimeException {
         return deleteDirWithFiles(new File(dir), maxDepth);
     }
 
     /**
-     * Attempts to delete directories and their files. If any directory is not
-     * deleted successfully, throws an {@link AssertionError}.
+     * Attempts deletion using {@link #deleteDirWithFiles(File, int)} with a depth of {@code 20}.
      *
-     * @param dir The directories to be deleted
-     * @throws IORuntimeException if an I/O error occurs
+     * @param dir directory or link to remove
+     * @return true if the root entry was deleted
+     * @throws AssertionError if a real directory occurs below the permitted depth
+     * @throws IORuntimeException if removing a root symbolic link raises an I/O error
      */
     public static boolean deleteDirWithFiles(@NotNull File dir) throws IORuntimeException {
         return deleteDirWithFiles(dir, 20);
@@ -164,13 +170,15 @@ public final class IOTools {
 
     /**
      * Attempts to delete a directory and its files without traversing symbolic links.
-     * Links, including a root link, are deleted as entries; their targets are preserved.
+     * Links, including a root link, are deleted as entries. Their targets are preserved.
+     * A failure to list the root or delete it produces a false return. Deletion of sibling
+     * entries continues after an I/O error when deleting an entry.
      *
      * @param dir      The directory or symbolic link to be deleted
      * @param maxDepth The maximum number of directory levels below the root
      * @return true if deletion is successful, false otherwise
      * @throws AssertionError if a real directory is encountered below the permitted depth
-     * @throws IORuntimeException if an I/O error occurs
+     * @throws IORuntimeException if removing a root symbolic link raises an I/O error
      */
     public static boolean deleteDirWithFiles(@NotNull File dir, int maxDepth) throws IORuntimeException {
         //! A root link must be removed before listFiles can enumerate its target, including for dangling links.

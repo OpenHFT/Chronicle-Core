@@ -166,7 +166,7 @@ _For detailed usage of these memory operations, refer to the specific Javadoc of
 `IOTools` provides higher-level utilities for common I/O tasks:
 
 * `IOTools.isClosedException(Exception e)`: Heuristic to check if an `IOException` likely indicates a closed connection/stream.
-* **File/Directory Deletion**: `deleteDirWithFiles(...)`, `shallowDeleteDirWithFiles(...)` for recursive or shallow directory cleanup.
+* **File/Directory Deletion**: `deleteDirWithFiles(...)`, `shallowDeleteDirWithFiles(...)` for recursive cleanup or cleanup limited to one level of subdirectories (deeper directories cause an `AssertionError`).
 * **File Reading/Writing**:
 ** `IOTools.readFile(Class, String name)`: Reads a file from classpath or filesystem, supports `.gz` transparently.
 ** `IOTools.readAsBytes(InputStream is)`: Reads an entire InputStream into a byte array.
