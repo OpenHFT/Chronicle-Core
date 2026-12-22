@@ -120,11 +120,14 @@ public final class StringUtils {
     }
 
     /**
-     * Sets the length of a {@link StringBuilder} without altering its content.
-     * This operation has performance benefits compared to {@link StringBuilder#setLength(int)}.
+     * Sets the length of a builder in preparation for filling it. When the compact-string
+     * fast path is available, this method can change the builder's storage encoding before
+     * setting the length. A caller reusing a builder for an 8-bit fill must overwrite the
+     * entire requested range before using the text. The fallback delegates to
+     * {@link StringBuilder#setLength(int)}.
      *
      * @param sb     the {@link StringBuilder} whose length needs to be set.
-     * @param length the new length.
+     * @param length the new length in characters, which must be non-negative.
      * @throws AssertionError if there is an IllegalAccessException or IllegalArgumentException.
      */
     public static void setLength(@NotNull StringBuilder sb, int length) {
@@ -340,6 +343,14 @@ public final class StringUtils {
         return getMemory().getObject(s, S_VALUE_OFFSET);
     }
 
+    /**
+     * Sets the number of characters visible in an already allocated builder. Callers that
+     * fill the backing storage directly must reserve the required capacity and initialise
+     * every character they expose before setting the count.
+     *
+     * @param sb the builder containing the characters
+     * @param count the new character count, between zero and {@link StringBuilder#capacity()} inclusive
+     */
     public static void setCount(@NotNull StringBuilder sb, int count) {
         getMemory().writeInt(sb, SB_COUNT_OFFSET, count);
     }
