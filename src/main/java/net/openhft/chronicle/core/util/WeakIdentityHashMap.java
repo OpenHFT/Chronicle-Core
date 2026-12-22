@@ -11,7 +11,10 @@ import java.lang.ref.WeakReference;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
-// Based WeakHashMap but using identity
+/**
+ * A map with weak keys compared by identity. For a live key, entry-set membership
+ * and removal require the same key object and an equal value.
+ */
 public class WeakIdentityHashMap<K, V> extends AbstractMap<K, V> {
     private final Map<WeakKey<K>, V> map;
     private final transient ReferenceQueue<K> queue = new ReferenceQueue<>();
@@ -34,6 +37,11 @@ public class WeakIdentityHashMap<K, V> extends AbstractMap<K, V> {
     @Override
     public boolean isEmpty() {
         return getMap().isEmpty();
+    }
+
+    @Override
+    public boolean containsKey(Object key) {
+        return getMap().containsKey(new WeakKey<>(key, null));
     }
 
     @Override
@@ -60,17 +68,25 @@ public class WeakIdentityHashMap<K, V> extends AbstractMap<K, V> {
             public Iterator<K> iterator() {
                 return new Iterator<K>() {
                     private K next;
+                    private WeakKey<K> pending;
+                    private WeakKey<K> lastReturned;
                     final Iterator<WeakKey<K>> iterator = getMap().keySet().iterator();
 
                     @Override
                     public void remove() {
-                        iterator.remove();
+                        if (lastReturned == null)
+                            throw new IllegalStateException();
+                        getMap().remove(lastReturned);
+                        lastReturned = null;
                     }
 
                     @Override
                     public boolean hasNext() {
+                        if (next != null)
+                            return true;
                         while (iterator.hasNext()) {
-                            if ((next = iterator.next().get()) != null) {
+                            pending = iterator.next();
+                            if ((next = pending.get()) != null) {
                                 return true;
                             }
                         }
@@ -83,10 +99,22 @@ public class WeakIdentityHashMap<K, V> extends AbstractMap<K, V> {
                             throw new NoSuchElementException();
                         }
                         K ret = next;
+                        lastReturned = pending;
+                        pending = null;
                         next = null;
                         return ret;
                     }
                 };
+            }
+
+            @Override
+            public boolean contains(Object key) {
+                return containsKey(key);
+            }
+
+            @Override
+            public boolean remove(Object key) {
+                return WeakIdentityHashMap.this.remove(key) != null;
             }
 
             @Override
@@ -119,6 +147,7 @@ public class WeakIdentityHashMap<K, V> extends AbstractMap<K, V> {
                     public Entry<K, V> next() {
                         return new Entry<K, V>() {
                             final Entry<WeakKey<K>, V> entry = iterator.next();
+                            V currentValue = entry.getValue();
 
                             @Override
                             public K getKey() {
@@ -127,16 +156,43 @@ public class WeakIdentityHashMap<K, V> extends AbstractMap<K, V> {
 
                             @Override
                             public V getValue() {
-                                return entry.getValue();
+                                return currentValue;
                             }
 
                             @Override
                             public V setValue(V value) {
-                                return null;
+                                // A removed mapping must stay removed, even while its entry is held.
+                                getMap().replace(entry.getKey(), value);
+                                V previous = currentValue;
+                                currentValue = value;
+                                return previous;
                             }
                         };
                     }
                 };
+            }
+
+            @Override
+            public boolean contains(Object candidate) {
+                if (!(candidate instanceof Entry))
+                    return false;
+                Entry<?, ?> entry = (Entry<?, ?>) candidate;
+                Object key = entry.getKey();
+                if (key == null)
+                    return super.contains(candidate);
+                V current = getMap().get(new WeakKey<>(key, null));
+                return current != null && Objects.equals(entry.getValue(), current);
+            }
+
+            @Override
+            public boolean remove(Object candidate) {
+                if (!(candidate instanceof Entry))
+                    return false;
+                Entry<?, ?> entry = (Entry<?, ?>) candidate;
+                Object key = entry.getKey();
+                if (key == null)
+                    return super.remove(candidate);
+                return getMap().remove(new WeakKey<>(key, null), entry.getValue());
             }
 
             @Override
