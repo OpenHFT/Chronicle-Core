@@ -32,6 +32,10 @@ This clears the recorded "owner" thread.
 
 This pattern allows, for example, configuration on a main thread and operational use on a dedicated event loop thread, while still protecting against accidental concurrent access from other, unintended threads.
 
+When `EventLoop.addHandler` accepts a handler, the loop takes responsibility for cleanup.
+If shutdown prevents registration, `addHandler` throws `RejectedExecutionException` and the caller remains responsible for cleanup.
+A `ClosedIllegalStateException` from the handler itself does not establish that the loop rejected it.
+
 [source,java]
 ----
 // In the Main/Creating thread:
