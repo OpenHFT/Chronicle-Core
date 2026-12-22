@@ -125,6 +125,10 @@ public final class Mocker {
     /**
      * Creates a mocked instance of the specified interface that intercepts method invocations using the provided
      * bi-consumer, and optionally delegates the intercepted invocations to the provided object.
+     * <p>
+     * When {@code t} is {@code null}, the returned proxy uses reference identity for {@link Object#equals(Object)}
+     * and {@link Object#hashCode()}. When {@code t} is non-null, {@code equals} short-circuits reflexivity and
+     * forwards other comparisons to {@code t}, and {@code hashCode} forwards to {@code t}.
      *
      * @param <T>           the type of the class
      * @param interfaceType the class to be mocked
@@ -138,6 +142,11 @@ public final class Mocker {
         addInterface(classes, interfaceType);
         return uncheckedCast(
                 newProxyInstance(interfaceType.getClassLoader(), classes.toArray(NO_CLASSES), new AbstractInvocationHandler(interfaceType) {
+                    @Override
+                    protected Object delegate() {
+                        return t;
+                    }
+
                     @Override
                     protected Object doInvoke(Object proxy, Method method, Object[] args) throws InvocationTargetException, IllegalAccessException {
                         consumer.accept(method.getName(), args);

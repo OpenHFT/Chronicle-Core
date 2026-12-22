@@ -21,6 +21,42 @@ class ObjectUtilsAdditionalTest {
     public static final class WithParse { final String v; private WithParse(String v){this.v=v;} public static WithParse parse(CharSequence s){return new WithParse(s.toString());} }
 
     @Test
+    void methodCallProxyEqualsItself() {
+        Runnable one = ObjectUtils.onMethodCall((m, a) -> fail("unexpected callback"), Runnable.class);
+        Runnable two = ObjectUtils.onMethodCall((m, a) -> fail("unexpected callback"), Runnable.class);
+        assertTrue(one.equals(one));
+        assertFalse(one.equals(two));
+        assertFalse(two.equals(one));
+        assertFalse(one.equals(null));
+    }
+
+    @Test
+    void methodCallProxyUsesItsOwnHashCode() {
+        Runnable proxy = ObjectUtils.onMethodCall((m, a) -> fail("unexpected callback"), Runnable.class);
+        assertEquals(System.identityHashCode(proxy), proxy.hashCode());
+        assertEquals(proxy.hashCode(), proxy.hashCode());
+    }
+
+    @Test
+    void methodCallProxyDelegatesOnlyInterfaceCalls() {
+        java.util.List<String> calls = new java.util.ArrayList<>();
+        Runnable proxy = ObjectUtils.onMethodCall((method, args) -> {
+            calls.add(method.getName());
+            return null;
+        }, Runnable.class);
+        java.util.Set<Runnable> set = new java.util.HashSet<>();
+        java.util.Map<Runnable, String> map = new java.util.HashMap<>();
+        set.add(proxy);
+        map.put(proxy, "stored");
+        assertTrue(set.contains(proxy));
+        assertEquals("stored", map.get(proxy));
+        assertNotNull(proxy.toString());
+        assertTrue(calls.isEmpty());
+        proxy.run();
+        assertEquals(java.util.Collections.singletonList("run"), calls);
+    }
+
+    @Test
     void booleanParsingAcceptsYesTrueAndNoFalse() {
         assertTrue(ObjectUtils.isTrue("t"));
         assertTrue(ObjectUtils.isTrue("y"));
