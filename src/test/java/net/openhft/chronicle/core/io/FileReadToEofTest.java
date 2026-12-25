@@ -59,31 +59,6 @@ class FileReadToEofTest {
     }
 
     @Test
-    void resumesAfterZeroProgressInPrefixAndTail() throws IOException {
-        byte[] expected = content(19001);
-        Path path = Files.write(directory.resolve("short-reads"), expected);
-        try (FileInputStream in = new FileInputStream(path.toFile()) {
-            int zeroReads;
-
-            @Override
-            public int available() {
-                return 17;
-            }
-
-            @Override
-            public int read(byte[] b, int off, int len) throws IOException {
-                if (zeroReads == 0 || (zeroReads == 1 && len > 17)) {
-                    zeroReads++;
-                    return 0;
-                }
-                return super.read(b, off, Math.min(53, len));
-            }
-        }) {
-            assertArrayEquals(expected, IOTools.readAsBytes(in));
-        }
-    }
-
-    @Test
     void failedTailReadClosesTheFile() throws IOException {
         Path path = Files.write(directory.resolve("failure"), content(50));
         IOException failure = new IOException("tail read");

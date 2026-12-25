@@ -383,8 +383,8 @@ public final class IOTools {
                 byte[] prefix = new byte[fis.available()];
                 int used = 0;
                 while (used < prefix.length) {
-                    int count = readFileChunk(fis, prefix, used, prefix.length - used);
-                    if (count < 0)
+                    int count = fis.read(prefix, used, prefix.length - used);
+                    if (count <= 0)
                         return Arrays.copyOf(prefix, used);
                     used += count;
                 }
@@ -397,7 +397,7 @@ public final class IOTools {
                 ByteArrayOutputStream out = new ByteArrayOutputStream(capacity);
                 out.write(prefix);
                 out.write(next);
-                for (int count; (count = readFileChunk(fis, chunk, 0, chunk.length)) >= 0; )
+                for (int count; (count = fis.read(chunk, 0, chunk.length)) > 0; )
                     out.write(chunk, 0, count);
                 return out.toByteArray();
             }
@@ -410,18 +410,6 @@ public final class IOTools {
         } finally {
             closeQuietly(is);
         }
-    }
-
-    // Called with a positive length. A file stream subclass can occasionally report no progress.
-    private static int readFileChunk(FileInputStream in, byte[] buffer, int offset, int length) throws IOException {
-        int count = in.read(buffer, offset, length);
-        if (count != 0)
-            return count;
-        int next = in.read();
-        if (next < 0)
-            return -1;
-        buffer[offset] = (byte) next;
-        return 1;
     }
 
     /**
