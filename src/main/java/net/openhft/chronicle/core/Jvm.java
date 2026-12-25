@@ -1384,14 +1384,23 @@ public final class Jvm {
     }
 
     /**
-     * Returns if a process with the provided {@code pid} process id is alive.
+     * Returns whether a process is alive. Windows queries conservatively treat
+     * an unsuccessful query as alive; only confirmed absence permits stale-lock recovery.
      *
      * @param pid the process id (pid) of the process to check
      * @return if a process with the provided {@code pid} process id is alive
      */
     public static boolean isProcessAlive(long pid) {
+        // Reject non-positive PIDs before the OS query can treat an invalid sentinel as live.
+        if (pid <= 0)
+            return false;
+        // Short-circuit the current process to avoid spawning repeated tasklist queries
+        // for self-owned locks (which can stall Windows replication) and skip interruptible OS calls.
+        if (pid == OS.getProcessId())
+            return true;
+        // Treat an inconclusive Windows probe as alive so another process's lock is not recovered prematurely.
         if (isWindows())
-            return isProcessAlive0(pid, "cmd", "/c", "tasklist", "/NH", "/FI", "PID eq " + pid);
+            return WindowsProcessProbe.query(pid) != WindowsProcessProbe.Result.DEAD;
         if (isLinux() && PROC_EXISTS)
             return new File("/proc/" + pid).exists();
         if (isMacOSX() || isLinux())
