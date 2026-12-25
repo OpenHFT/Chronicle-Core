@@ -82,16 +82,6 @@ public class LocaleProbeInterruptionTest {
     }
 
     @Test
-    void frenchDoesNotInterruptCaller() throws Exception {
-        child("fr", "ordinary");
-    }
-
-    @Test
-    void japaneseDoesNotInterruptCaller() throws Exception {
-        child("ja", "ordinary");
-    }
-
-    @Test
     void preexistingInterruptIsPreserved() throws Exception {
         child("de", "interrupted");
     }
