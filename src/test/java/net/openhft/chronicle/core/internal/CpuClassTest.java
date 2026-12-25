@@ -17,8 +17,9 @@ class CpuClassTest {
     void getCpuModel() {
         final String cpuClass = CpuClass.getCpuModel();
         System.out.println("cpuClass: " + cpuClass + ", os.name: " + System.getProperty("os.name") + ", os.arch: " + System.getProperty("os.arch"));
-        // A bounded or unavailable OS probe legitimately returns the architecture.
-        boolean architectureFallback = cpuClass.equals(System.getProperty("os.arch"));
+        // Allow os.arch fallback only on platforms that probe via an external command.
+        boolean architectureFallback = (Bootstrap.IS_WIN || Bootstrap.IS_MAC)
+                && cpuClass.equals(System.getProperty("os.arch"));
         if (Jvm.isMacArm()) {
             assertTrue(architectureFallback || cpuClass.startsWith("Apple M") || cpuClass.startsWith("aarch64"), cpuClass);
 

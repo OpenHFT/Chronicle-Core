@@ -45,8 +45,8 @@ public final class CpuClass {
                         "$ErrorActionPreference = 'Stop'; Get-CimInstance Win32_Processor | Select-Object -First 1 -ExpandProperty Name"
                 }, line -> !line.isEmpty() ? line : null);
             } else if (Bootstrap.IS_MAC) {
-                model = readModelFromCommand(model, new String[]{"sysctl", "-a"}, line ->
-                        line.startsWith("machdep.cpu.brand_string") ? removingTag().apply(line) : null);
+                model = readModelFromCommand(model, new String[]{"sysctl", "-n", "machdep.cpu.brand_string"},
+                        line -> !line.isEmpty() ? line : null);
             }
 
         } catch (IOException e) {
