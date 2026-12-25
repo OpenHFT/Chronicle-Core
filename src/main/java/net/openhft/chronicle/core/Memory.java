@@ -13,6 +13,12 @@ import java.nio.ByteBuffer;
 
 /**
  * The Memory interface provides low-level memory access methods.
+ * <p>
+ * On ARM, misaligned volatile float and double reads perform a plain bit-preserving
+ * read followed by an acquire fence, and misaligned writes perform a release fence
+ * followed by a plain bit-preserving write. Such accesses are ordered but can tear
+ * and are not equivalent to a full volatile access; align the value to its natural
+ * width when atomicity is required.
  */
 public interface Memory {
 
@@ -621,9 +627,7 @@ public interface Memory {
 
     /**
      * Reads a volatile float from the memory at the given address.
-     * On ARM, misaligned access supplies acquire ordering but can tear and is
-     * not equivalent to a full volatile access. Align the value to its natural width
-     * when atomicity is required.
+     * On ARM, misaligned access is ordered but can tear; see {@link Memory}.
      *
      * @param address the memory address
      * @return the float value read from the memory
@@ -632,9 +636,7 @@ public interface Memory {
 
     /**
      * Reads a volatile float from the object at the given offset.
-     * On ARM, misaligned access supplies acquire ordering but can tear and is
-     * not equivalent to a full volatile access. Align the value to its natural width
-     * when atomicity is required.
+     * On ARM, misaligned access is ordered but can tear; see {@link Memory}.
      *
      * @param object the source object
      * @param offset the offset in the object
@@ -663,9 +665,7 @@ public interface Memory {
 
     /**
      * Reads a volatile double from the memory at the given address.
-     * On ARM, misaligned access supplies acquire ordering but can tear and is
-     * not equivalent to a full volatile access. Align the value to its natural width
-     * when atomicity is required.
+     * On ARM, misaligned access is ordered but can tear; see {@link Memory}.
      *
      * @param address the memory address
      * @return the double value read from the memory
@@ -674,9 +674,7 @@ public interface Memory {
 
     /**
      * Reads a volatile double from the object at the given offset.
-     * On ARM, misaligned access supplies acquire ordering but can tear and is
-     * not equivalent to a full volatile access. Align the value to its natural width
-     * when atomicity is required.
+     * On ARM, misaligned access is ordered but can tear; see {@link Memory}.
      *
      * @param object the source object
      * @param offset the offset in the object
@@ -737,9 +735,7 @@ public interface Memory {
 
     /**
      * Writes a volatile float to the memory at the given address.
-     * On ARM, misaligned access supplies release ordering but can tear and is
-     * not equivalent to a full volatile access. Align the value to its natural width
-     * when atomicity is required.
+     * On ARM, misaligned access is ordered but can tear; see {@link Memory}.
      *
      * @param address the memory address
      * @param f       the float value to write
@@ -748,9 +744,7 @@ public interface Memory {
 
     /**
      * Writes a volatile float to the object at the given offset.
-     * On ARM, misaligned access supplies release ordering but can tear and is
-     * not equivalent to a full volatile access. Align the value to its natural width
-     * when atomicity is required.
+     * On ARM, misaligned access is ordered but can tear; see {@link Memory}.
      *
      * @param object the destination object
      * @param offset the offset in the destination object
@@ -777,9 +771,7 @@ public interface Memory {
 
     /**
      * Writes a volatile double to the memory at the given address.
-     * On ARM, misaligned access supplies release ordering but can tear and is
-     * not equivalent to a full volatile access. Align the value to its natural width
-     * when atomicity is required.
+     * On ARM, misaligned access is ordered but can tear; see {@link Memory}.
      *
      * @param address the memory address
      * @param d       the double value to write
@@ -788,9 +780,7 @@ public interface Memory {
 
     /**
      * Writes a volatile double to the object at the given offset.
-     * On ARM, misaligned access supplies release ordering but can tear and is
-     * not equivalent to a full volatile access. Align the value to its natural width
-     * when atomicity is required.
+     * On ARM, misaligned access is ordered but can tear; see {@link Memory}.
      *
      * @param object the destination object
      * @param offset the offset in the destination object

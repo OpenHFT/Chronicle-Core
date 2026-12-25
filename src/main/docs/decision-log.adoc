@@ -16,7 +16,6 @@ Identifiers follow the
 * link:#CORE-NF-O-004[CORE-NF-O-004 Background Resource Releaser Thread (Opt-In)]
 * link:#CORE-FN-005[CORE-FN-005 ChronicleInit for Pre/Post Application Hooks]
 * link:#CORE-FN-419[CORE-FN-419 Retain Volatile Float and Double Accessors]
-
 * link:#CORE-TEST-006[CORE-TEST-006 Preserve First-Attempt Unit-Test Failures]
 * link:#CORE-FN-007[CORE-FN-007 Opt In to Monotonic Timestamps (CORE-93)]
 
@@ -169,8 +168,6 @@ Rationale for Decision::
 Impact & Consequences::
 * ARM direct-address, object-offset and null-object paths share the same ordering contract.
 * Tests exercise misaligned ordering and raw floating-point representations; successful stress runs do not prove atomicity or replace ARM hardware qualification.
-* Concurrent ordering tests stop and join every started worker before releasing native memory, including owner interruption and partial startup failure. Test discovery does not allocate their native storage.
-* Temporary ordering diagnostics identify each mode/offset, retain last observed marker bits and acknowledgement values, and preserve worker exceptions alongside a separate post-join memory snapshot. A passing diagnostic build does not establish a product repair; the extra observations can affect compilation and timing.
 Notes/Links::
 * GitHub issue #419.
 

@@ -10,7 +10,6 @@ import org.junit.jupiter.params.provider.Arguments;
 
 import java.util.List;
 import java.util.concurrent.*;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.IntPredicate;
 import java.util.function.Supplier;
@@ -185,24 +184,15 @@ interface UnsafeMemoryTestMixin<T> {
      */
     @TestFactory
     default Stream<DynamicTest> misalignedVolatileOrderingTests() {
-        if (misalignedVolatileOffsets().findAny().isPresent())
-            System.out.println("ORDERING runtime: type=" + type().getSimpleName()
-                    + ", java=" + System.getProperty("java.runtime.version")
-                    + ", vendor=" + System.getProperty("java.vendor")
-                    + ", vm=" + System.getProperty("java.vm.name") + " " + System.getProperty("java.vm.version")
-                    + ", os=" + System.getProperty("os.name") + " " + System.getProperty("os.version")
-                    + ", arch=" + System.getProperty("os.arch")
-                    + ", maxHeapBytes=" + Runtime.getRuntime().maxMemory()
-                    + ", processors=" + Runtime.getRuntime().availableProcessors());
         return arguments()
                 .flatMap(args -> misalignedVolatileOffsets()
                         .mapToObj(offset -> DynamicTest.dynamicTest(
-                                    args.get()[0] + " misaligned " + type().getSimpleName() + "@" + offset,
-                                    () -> {
-                                        try (Variant variant = new Variant(args)) {
-                                            exerciseMisalignedVolatileOrdering(variant, offset);
-                                        }
-                                    })));
+                                args.get()[0] + " misaligned " + type().getSimpleName() + "@" + offset,
+                                () -> {
+                                    try (Variant variant = new Variant(args)) {
+                                        exerciseMisalignedVolatileOrdering(variant, offset);
+                                    }
+                                })));
     }
 
     default IntStream misalignedVolatileOffsets() {
@@ -228,27 +218,21 @@ interface UnsafeMemoryTestMixin<T> {
         markerWriter.accept(zero());
 
         final List<String> threadErrors = new CopyOnWriteArrayList<>();
-        // Each slot has one writer and is inspected only after both workers join.
-        final Throwable[] workerFailures = new Throwable[2];
-        final long started = System.nanoTime();
-        final long deadline = started + TimeUnit.SECONDS.toNanos(20);
+        final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
         final Thread writer = new Thread(() -> {
-            int iteration = 0;
             try {
-                for (; iteration < iterations; iteration++) {
+                for (int iteration = 0; iteration < iterations; iteration++) {
                     awaitInt(variant, acknowledgementOffset, iteration, deadline, threadErrors);
                     writePlainInt(variant, payloadOffset, iteration + 1);
                     markerWriter.accept(markers.get(iteration % markers.size()));
                 }
             } catch (Throwable t) {
-                workerFailures[0] = t;
-                threadErrors.add("writer iteration=" + iteration + ": " + t);
+                threadErrors.add("writer: " + t);
             }
         }, "misaligned-volatile-writer@" + offset);
         final Thread reader = new Thread(() -> {
-            int iteration = 0;
             try {
-                for (; iteration < iterations; iteration++) {
+                for (int iteration = 0; iteration < iterations; iteration++) {
                     final T expected = markers.get(iteration % markers.size());
                     awaitMarker(markerReader, expected, deadline, threadErrors);
                     final int payload = readPlainInt(variant, payloadOffset);
@@ -257,83 +241,36 @@ interface UnsafeMemoryTestMixin<T> {
                     writeVolatileInt(variant, acknowledgementOffset, iteration + 1);
                 }
             } catch (Throwable t) {
-                workerFailures[1] = t;
-                threadErrors.add("reader iteration=" + iteration + ": " + t);
+                threadErrors.add("reader: " + t);
             }
         }, "misaligned-volatile-reader@" + offset);
 
-        try (OrderingWorkers workers = new OrderingWorkers(writer, reader)) {
-            workers.startAndWait();
-        }
-        // Temporary diagnostics for #419: no logging or additional shared progress
-        // counters in the handshake. Native storage still belongs to this case.
-        final String context = variant.name() + ", mode=" + variant.mode()
-                + ", type=" + type().getSimpleName() + ", offset=" + offset
-                + ", accessOffsetMod64=" + ((variant.addr() + offset) & (CACHE_LINE_SIZE - 1))
-                + ", elapsedMs=" + TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
-        if (!threadErrors.isEmpty()) {
-            final AssertionError failure = new AssertionError("ORDERING FAILURE: " + context + ", " + threadErrors);
-            for (Throwable workerFailure : workerFailures)
-                if (workerFailure != null)
-                    failure.addSuppressed(workerFailure);
-            try {
-                // A post-join observation is separate from each worker's last poll.
-                failure.addSuppressed(new AssertionError("After worker join: marker=" + markerDescription(markerReader.get())
-                        + ", payload=" + readPlainInt(variant, payloadOffset)
-                        + ", acknowledgement=" + readVolatileInt(variant, acknowledgementOffset)
-                        + ", writer=" + writer.getState() + ", reader=" + reader.getState()));
-            } catch (Throwable diagnosticFailure) {
-                failure.addSuppressed(diagnosticFailure);
-            }
-            throw failure;
-        }
-        System.out.println("ORDERING PASS: " + context + ", iterations=" + iterations);
-    }
-
-    final class OrderingWorkers implements AutoCloseable {
-        private final Thread writer;
-        private final Thread reader;
-
-        OrderingWorkers(Thread writer, Thread reader) {
-            this.writer = writer;
-            this.reader = reader;
-        }
-
-        void startAndWait() throws InterruptedException {
-            writer.start();
+        writer.start();
+        try {
             reader.start();
+            writer.join(TimeUnit.SECONDS.toMillis(25));
+            reader.join(TimeUnit.SECONDS.toMillis(25));
+        } finally {
+            writer.interrupt();
+            reader.interrupt();
+            boolean interrupted = Thread.interrupted();
             try {
-                writer.join(TimeUnit.SECONDS.toMillis(25));
-                reader.join(TimeUnit.SECONDS.toMillis(25));
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw e;
-            }
-            assertFalse(writer.isAlive() || reader.isAlive(), "Timed out exercising misaligned volatile ordering");
-        }
-
-        @Override
-        public void close() {
-            final AtomicBoolean interrupted = new AtomicBoolean(Thread.interrupted());
-            try {
-                assertAll(writer::interrupt, reader::interrupt, () -> {
-                    // The workers check interruption and have their own deadline. Never
-                    // return native storage to the allocator while either can access it.
-                    for (Thread worker : new Thread[]{writer, reader}) {
-                        while (worker.isAlive()) {
-                            try {
-                                worker.join();
-                            } catch (InterruptedException e) {
-                                interrupted.set(true);
-                            }
+                for (Thread worker : new Thread[]{writer, reader}) {
+                    while (worker.isAlive()) {
+                        try {
+                            worker.join();
+                        } catch (InterruptedException e) {
+                            interrupted = true;
                         }
                     }
-                });
+                }
             } finally {
-                if (interrupted.get())
+                if (interrupted)
                     Thread.currentThread().interrupt();
             }
         }
+        assertFalse(writer.isAlive() || reader.isAlive(), "Timed out exercising misaligned volatile ordering");
+        assertTrue(threadErrors.isEmpty(), () -> variant.name() + " offset=" + offset + ": " + threadErrors);
     }
 
     default void awaitInt(Variant variant,
@@ -341,12 +278,11 @@ interface UnsafeMemoryTestMixin<T> {
                           int expected,
                           long deadline,
                           List<String> threadErrors) {
-        int observed;
-        while ((observed = readVolatileInt(variant, offset)) != expected) {
+        while (readVolatileInt(variant, offset) != expected) {
             if (!threadErrors.isEmpty() || Thread.currentThread().isInterrupted())
-                throw new AssertionError("peer stopped while waiting for acknowledgement " + expected + ", last observed=" + observed);
+                throw new AssertionError("peer stopped while waiting for acknowledgement " + expected);
             if (System.nanoTime() >= deadline)
-                throw new AssertionError("timed out waiting for acknowledgement " + expected + ", last observed=" + observed);
+                throw new AssertionError("timed out waiting for acknowledgement " + expected);
             Jvm.nanoPause();
         }
     }
@@ -355,24 +291,13 @@ interface UnsafeMemoryTestMixin<T> {
                              T expected,
                              long deadline,
                              List<String> threadErrors) {
-        T observed;
-        while (!expected.equals(observed = markerReader.get())) {
+        while (!expected.equals(markerReader.get())) {
             if (!threadErrors.isEmpty() || Thread.currentThread().isInterrupted())
-                throw new AssertionError("peer stopped while waiting for marker " + markerDescription(expected)
-                        + ", last observed=" + markerDescription(observed));
+                throw new AssertionError("peer stopped while waiting for marker " + expected);
             if (System.nanoTime() >= deadline)
-                throw new AssertionError("timed out waiting for marker " + markerDescription(expected)
-                        + ", last observed=" + markerDescription(observed));
+                throw new AssertionError("timed out waiting for marker " + expected);
             Jvm.nanoPause();
         }
-    }
-
-    static String markerDescription(Object marker) {
-        if (marker instanceof Double)
-            return marker + " (bits=0x" + Long.toHexString(Double.doubleToRawLongBits((Double) marker)) + ")";
-        if (marker instanceof Float)
-            return marker + " (bits=0x" + Integer.toHexString(Float.floatToRawIntBits((Float) marker)) + ")";
-        return String.valueOf(marker);
     }
 
     default int readPlainInt(Variant variant, int offset) {

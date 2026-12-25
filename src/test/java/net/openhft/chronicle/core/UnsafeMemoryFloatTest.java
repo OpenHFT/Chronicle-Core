@@ -83,7 +83,8 @@ final class UnsafeMemoryFloatTest implements UnsafeMemoryTestMixin<Float> {
     @Override
     public List<NamedOperation<MemoryObjLongObjConsumer<Float>>> objectWriteOperations() {
         return Arrays.asList(
-                new NamedOperation<>("UnsafeMemory::unsafePutFloat(Object)", (m, obj, offset, v) -> UnsafeMemory.unsafePutFloat(obj, offset, v)),
+                new NamedOperation<>("UnsafeMemory::unsafePutFloat(Object)",
+                        (m, obj, offset, v) -> UnsafeMemory.unsafePutFloat(obj, offset, v)),
                 new NamedOperation<>("UnsafeMemory::writeFloat", UnsafeMemory::writeFloat),
                 new NamedOperation<>("UnsafeMemory::writeVolatileFloat", UnsafeMemory::writeVolatileFloat));
     }

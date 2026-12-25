@@ -83,7 +83,8 @@ final class UnsafeMemoryDoubleTest implements UnsafeMemoryTestMixin<Double> {
     @Override
     public List<NamedOperation<MemoryObjLongObjConsumer<Double>>> objectWriteOperations() {
         return Arrays.asList(
-                new NamedOperation<>("UnsafeMemory::unsafePutDouble(Object)", (m, obj, offset, v) -> UnsafeMemory.unsafePutDouble(obj, offset, v)),
+                new NamedOperation<>("UnsafeMemory::unsafePutDouble(Object)",
+                        (m, obj, offset, v) -> UnsafeMemory.unsafePutDouble(obj, offset, v)),
                 new NamedOperation<>("UnsafeMemory::writeDouble", UnsafeMemory::writeDouble),
                 new NamedOperation<>("UnsafeMemory::writeVolatileDouble", UnsafeMemory::writeVolatileDouble));
     }
