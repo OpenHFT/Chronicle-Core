@@ -35,6 +35,8 @@ class NativeMappingClassLoaderTest extends CoreTestCommon {
             IllegalStateException failure = assertThrows(IllegalStateException.class, () -> OS.findClass(name, false));
             assertTrue(failure.getCause() instanceof ClassNotFoundException);
             assertSame(OS.class, OS.findClass(name, true));
+            thread.setContextClassLoader(null);
+            assertSame(OS.class, OS.findClass(name, false));
         } finally {
             thread.setContextClassLoader(original);
         }
@@ -43,17 +45,16 @@ class NativeMappingClassLoaderTest extends CoreTestCommon {
     @Test
     void ordinaryMappingAndUnmappingStillWork() throws Exception {
         runChild("ordinary", null);
-        runChild("ordinary", "false");
     }
 
     @Test
     void firstMappingWorksWithoutContextClassLoader() throws Exception {
-        runChild("map", "true");
+        runChild("map", "false");
     }
 
     @Test
     void firstUnmapWorksWithoutContextClassLoader() throws Exception {
-        runChild("unmap", "true");
+        runChild("unmap", "false");
     }
 
     @Test
@@ -73,7 +74,7 @@ class NativeMappingClassLoaderTest extends CoreTestCommon {
             if (prevEa == null) System.clearProperty("chronicle.ea");
             else System.setProperty("chronicle.ea", prevEa);
         }
-        runChild("map", "ea");
+        runChild("ordinary", "ea");
     }
 
     private void runChild(String phase, String property) throws Exception {
@@ -156,9 +157,14 @@ class NativeMappingClassLoaderTest extends CoreTestCommon {
                     System.out.println("UNMAPPING");
                     OS.unmap(address, size);
                 }
-                if ("ordinary".equals(args[0]) && Jvm.isJava20Plus()
-                        && delegated.stream().noneMatch(name -> name.endsWith("FileDispatcherImpl")))
-                    throw new AssertionError("The default lookup bypassed the context class loader");
+                if ("ordinary".equals(args[0]) && Jvm.isJava20Plus()) {
+                    boolean usedContextLoader = delegated.stream().anyMatch(name -> name.endsWith("FileDispatcherImpl"));
+                    boolean expectCoreLoader = "true".equals(args[2]) || "ea".equals(args[2]);
+                    if (expectCoreLoader == usedContextLoader)
+                        throw new AssertionError(expectCoreLoader
+                                ? "Core mapping loader policy still delegated to the context class loader"
+                                : "The default lookup bypassed the context class loader");
+                }
                 System.out.println("MAPPED AND UNMAPPED");
             } finally {
                 thread.setContextClassLoader(original);

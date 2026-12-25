@@ -100,9 +100,10 @@ public final class OS {
 
     static Class<?> findClass(String name, boolean useCoreMappingLoader) {
         try {
-            if (useCoreMappingLoader)
+            ClassLoader loader = useCoreMappingLoader ? null : Thread.currentThread().getContextClassLoader();
+            if (loader == null)
                 return Class.forName(name, false, OS.class.getClassLoader());
-            return Thread.currentThread().getContextClassLoader().loadClass(name);
+            return loader.loadClass(name);
         } catch (ClassNotFoundException e) {
             throw new IllegalStateException("Not found: " + name, e);
         }
