@@ -20,13 +20,10 @@ import java.util.regex.Pattern;
  * can establish absence: access denial, malformed output and timeout are unknown.
  */
 public final class WindowsProcessProbe {
-    //! A verbose or corrupt tasklist response must not allocate unbounded storage.
-    //! WindowsProcessProbeTest.oversizedOutputIsUnknown covers the cap and child cleanup.
+    // Cap tasklist output so verbose or corrupt responses cannot allocate unbounded memory.
     private static final int MAX_OUTPUT = 1024 * 1024;
-    //! Greedy repeated alternatives overflow the regex stack on fields below MAX_OUTPUT.
-    //! Possessive repetition keeps matching iterative; longCsvFieldsRemainParseable and
-    //! malformedLongCsvFieldIsUnknown fail without it. escapedQuotesPreservePidMatching
-    //! preserves the CSV quoting contract while changing the matching strategy.
+    // Use possessive quantifiers (*+) to keep matching iterative; greedy repetition
+    // overflows the regex stack on long CSV fields below MAX_OUTPUT.
     private static final Pattern ROW = Pattern.compile(
             "\"(?:[^\"]|\"\")*+\",\"([0-9]+)\",\"(?:[^\"]|\"\")*+\",\"[0-9]+\",\"(?:[^\"]|\"\")*+\"");
 
@@ -40,17 +37,13 @@ public final class WindowsProcessProbe {
     }
 
     public static Result query(long pid) {
-        //! A filtered no-match response is localised prose, so enumerate CSV rows directly.
-        //! realWindowsQueryFindsThisJvm covers native enumeration; malformedOrEmptyEnumerationIsUnknown
-        //! rejects prose as proof of death, and recognisesExactPidAndConfirmedAbsence checks the PID column.
+        // Enumerate CSV rows directly because filtered no-match responses are localized prose.
         return query(pid, TimeUnit.SECONDS.toNanos(5), () -> tasklistCommand(System.getenv("SystemRoot")).start());
     }
 
     static ProcessBuilder tasklistCommand(String systemRoot) throws IOException {
-        //! A bare executable name lets the working directory or PATH select the liveness authority.
-        //! Only use the configured system directory; unavailable configuration stays UNKNOWN.
-        //! tasklistUsesOnlyTheAbsoluteSystemDirectory and missingOrRelativeSystemRootIsRejected cover this choice.
-        //! missingSystemTasklistStaysUnknown prevents falling back to a searched executable when the system file is absent.
+        // Resolve tasklist.exe strictly under an absolute SystemRoot to avoid loading a binary
+        // from the working directory or PATH; fail as UNKNOWN if unavailable.
         if (systemRoot == null || !new File(systemRoot).isAbsolute())
             throw new IOException("SystemRoot must name an absolute Windows directory");
         File executable = new File(new File(systemRoot, "System32"), "tasklist.exe");
@@ -66,14 +59,11 @@ public final class WindowsProcessProbe {
             ByteArrayOutputStream output = new ByteArrayOutputStream();
             byte[] buffer = new byte[4096];
             for (;;) {
-                //! Buffered output and an exited child can avoid waitFor entirely, so its
-                //! InterruptedException cannot be the only cancellation check. Both
-                //! interruptedCompletedProbeCannotEstablishDeath and
-                //! interruptionDuringReadCannotEstablishDeath returned DEAD without this check.
+                // Check interruption explicitly because buffered output or an already-exited child
+                // can bypass waitFor() and its InterruptedException.
                 if (Thread.currentThread().isInterrupted())
                     return unknown(pid, UnknownReason.INTERRUPTED);
-                //! Avoid an unbounded pipe read or wait while checking another process's lock.
-                //! stalledProbeIsBoundedAndDestroyed and tricklingOutputStillHonoursTheDeadline exercise the collection deadline.
+                // Enforce the collection deadline to avoid blocking indefinitely on a stalled or trickling pipe.
                 if (System.nanoTime() - started >= timeoutNanos)
                     return unknown(pid, UnknownReason.DEADLINE);
                 int available = input.available();
@@ -85,8 +75,7 @@ public final class WindowsProcessProbe {
                         output.write(buffer, 0, read);
                     }
                 } else if (!process.isAlive()) {
-                    //! The last row can arrive between the availability and exit checks.
-                    //! drainsOutputPublishedAtTheExitCheck requires that row to be read before classification.
+                    // Drain output that arrived between the availability and exit checks before classifying.
                     if (input.available() > 0)
                         continue;
                     if (process.exitValue() != 0)
@@ -100,10 +89,7 @@ public final class WindowsProcessProbe {
                 }
             }
         } catch (IOException | SecurityException failure) {
-            //! An unavailable query cannot authorise lock recovery. failedStartAndDenialAreUnknown
-            //! covers failed launch/access checks; nonzeroExitCannotEstablishDeathAndProbeIsCleaned
-            //! covers an unsuccessful child. failedReadIsUnknownAndProbeIsCleaned covers a pipe read failure.
-            //! Interruption likewise preserves UNKNOWN and the flag.
+            // Treat failed queries and interruptions as UNKNOWN so we never authorise lock recovery without proof.
             return unknown(pid, failure instanceof SecurityException ? UnknownReason.ACCESS_DENIED : UnknownReason.IO_FAILURE, failure);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
@@ -115,8 +101,8 @@ public final class WindowsProcessProbe {
     }
 
     private static void destroyAndClose(Process process) {
-        //! Windows destruction does not close pipe handles. Stop writers before closing
-        //! all streams, even when destruction or a close fails; do not add a termination wait.
+        // On Windows, destroying a process does not close its pipe handles.
+        // Terminate writers before closing all streams, without waiting for exit.
         try {
             process.destroyForcibly();
         } finally {
@@ -125,9 +111,8 @@ public final class WindowsProcessProbe {
     }
 
     static Result parse(long pid, String output) {
-        //! A substring match can confuse image names, memory sizes and other PIDs with the owner.
-        //! Require every nonblank row to be valid before proving absence, even if an earlier row matched.
-        //! recognisesExactPidAndConfirmedAbsence and malformedOrEmptyEnumerationIsUnknown cover this policy.
+        // Match exact PIDs rather than substrings, which can collide with image names, sizes, or other PIDs.
+        // Validate every nonblank row so malformed output cannot be mistaken for confirmed absence.
         boolean found = false;
         boolean any = false;
         for (String line : output.split("\\r?\\n")) {
@@ -153,15 +138,13 @@ public final class WindowsProcessProbe {
     }
 
     private static Result unknown(long pid, UnknownReason reason, Throwable failure) {
-        //! Repeated UNKNOWN results prevent stale-lock recovery; operators need a reason without
-        //! WARN spam in a polling loop. unknownReasonsAreReportedAtDebug covers reason/PID diagnostics.
+        // Log at DEBUG to preserve the reason for skipped lock recovery without spamming WARN in polling loops.
         try {
             if (Jvm.isDebugEnabled(WindowsProcessProbe.class))
                 Jvm.debug().on(WindowsProcessProbe.class,
                         "Process " + pid + " liveness UNKNOWN: " + reason + "; treating as alive", failure);
         } catch (RuntimeException ignored) {
-            //! A user-supplied logging handler must not replace the conservative result or prevent disposal.
-            //! diagnosticFailureDoesNotChangeUnknownOrCleanup covers this fallback.
+            // Never let a faulty logging handler override UNKNOWN or skip cleanup.
         }
         return Result.UNKNOWN;
     }

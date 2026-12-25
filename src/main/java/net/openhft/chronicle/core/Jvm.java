@@ -1391,18 +1391,14 @@ public final class Jvm {
      * @return if a process with the provided {@code pid} process id is alive
      */
     public static boolean isProcessAlive(long pid) {
-        //! Non-positive IDs do not identify lock owners. Reject them before an unknown
-        //! OS query could turn an invalid sentinel into a live owner; JvmTest.isProcessAliveTest covers these inputs.
+        // Reject non-positive PIDs before the OS query can treat an invalid sentinel as live.
         if (pid <= 0)
             return false;
-        //! Repeated tasklist launches for self-owned queue locks can stall Windows replication.
-        //! The known owner also needs no interruptible OS query; the public API test
-        //! verifies that cancellation cannot send this shortcut through the probe.
+        // Short-circuit the current process to avoid spawning repeated tasklist queries
+        // for self-owned locks (which can stall Windows replication) and skip interruptible OS calls.
         if (pid == OS.getProcessId())
             return true;
-        //! An inconclusive Windows probe must not authorise recovery of another process's lock.
-        //! WindowsProcessProbeTest covers successful absence, failedStartAndDenialAreUnknown,
-        //! malformedOrEmptyEnumerationIsUnknown and interruptedCompletedProbeCannotEstablishDeath.
+        // Treat an inconclusive Windows probe as alive so another process's lock is not recovered prematurely.
         if (isWindows())
             return WindowsProcessProbe.query(pid) != WindowsProcessProbe.Result.DEAD;
         if (isLinux() && PROC_EXISTS)
