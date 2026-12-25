@@ -586,19 +586,7 @@ public final class IOTools {
         return false;
     }
 
-    private static final class Language {
-        static {
-            if (!Locale.getDefault().getLanguage().equals(Locale.ENGLISH.getLanguage())) {
-                try {
-                    addRegionalMessages();
-                } catch (IOException ioe) {
-                    Jvm.warn().on(IOTools.class,
-                            "Running under non-English locale '" + Locale.getDefault().getLanguage() +
-                                    "', transient exceptions will be reported with higher level than necessary.", ioe);
-                }
-            }
-        }
-
+    private static final class RegionalMessages {
         static void addRegionalMessages() throws IOException {
             try (ServerSocketChannel ssc = ServerSocketChannel.open()) {
                 ssc.bind(new InetSocketAddress(0));
@@ -678,6 +666,49 @@ public final class IOTools {
                     }
                 }
             }
+        }
+
+    }
+
+    // Keep RegionalMessages separate from Language so the worker never blocks on Language's class init lock.
+    @SuppressWarnings("java:S1181")
+    private static void collectRegionalMessages() {
+        Throwable[] failure = {null};
+        Thread collector = new Thread(() -> {
+            try {
+                RegionalMessages.addRegionalMessages();
+            } catch (Throwable t) {
+                failure[0] = t;
+            }
+        }, "chronicle-io-locale");
+        collector.setDaemon(true);
+        collector.start();
+        boolean interrupted = false;
+        try {
+            while (collector.isAlive()) {
+                try {
+                    collector.join();
+                } catch (InterruptedException e) {
+                    interrupted = true;
+                }
+            }
+        } finally {
+            if (interrupted)
+                Thread.currentThread().interrupt();
+        }
+        if (failure[0] instanceof IOException) {
+            Jvm.warn().on(IOTools.class,
+                    "Running under non-English locale '" + Locale.getDefault().getLanguage() +
+                            "', transient exceptions will be reported with higher level than necessary.", failure[0]);
+        } else if (failure[0] != null) {
+            throw Jvm.rethrow(failure[0]);
+        }
+    }
+
+    private static final class Language {
+        static {
+            if (!Locale.getDefault().getLanguage().equals(Locale.ENGLISH.getLanguage()))
+                collectRegionalMessages();
         }
 
         @SuppressWarnings("EmptyMethod")
