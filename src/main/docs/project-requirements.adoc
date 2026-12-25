@@ -83,6 +83,11 @@ A cleaning thread, or an ordinary thread with orphan tracking enabled, shall ret
 when it is assigned to the same local again. Replacing it with a different object shall clean
 the previous non-null object, including when the two objects compare equal.
 
+Orphan tracking initialisation (CORE-60)::
+`CleaningThreadLocal` shall initialise its orphan tracking map and register itself for
+sweeping only when orphan tracking is enabled, regardless of whether JVM assertions are
+enabled.
+
 === Low-Level Utilities
 
 CORE-FN-044 :: The system shall provide mechanisms for pooling and reusing `String` instances.

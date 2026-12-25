@@ -156,7 +156,7 @@ public class CleaningThreadLocal<T> extends ThreadLocal<T> {
                         (overrideTrackNonCleaningThreads != null
                                 ? overrideTrackNonCleaningThreads
                                 : ASSERTIONS_ENABLED);
-        if (ASSERTIONS_ENABLED || trackNonCleaningThreads)
+        if (trackNonCleaningThreads)
             enableOrphanTracking();
     }
 

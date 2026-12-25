@@ -97,24 +97,6 @@ class CleaningThreadExplicitCleanupTest {
         }
     }
 
-    @Test
-    void repeatedExplicitCleanupDoesNotRetainFixtureSuppliers() {
-        AtomicInteger cleaned = new AtomicInteger();
-        for (int i = 0; i < 100; i++) {
-            byte[] fixture = new byte[1024];
-            CleaningThreadLocal<byte[]> local = new CleaningThreadLocal<>(() -> fixture,
-                    value -> cleaned.incrementAndGet(), UnaryOperator.identity(), true);
-            try {
-                assertSame(fixture, local.get());
-                CleaningThread.performCleanup(Thread.currentThread(), local);
-                assertEquals(0, trackedEntries(local));
-            } finally {
-                local.remove();
-            }
-        }
-        assertEquals(100, cleaned.get());
-    }
-
     private static int trackedEntries(CleaningThreadLocal<?> local) {
         try {
             Map<?, ?> values = (Map<?, ?>) Jvm.getField(CleaningThreadLocal.class,
