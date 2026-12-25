@@ -56,6 +56,26 @@ class NativeMappingClassLoaderTest extends CoreTestCommon {
         runChild("unmap", "true");
     }
 
+    @Test
+    void earlyAccessEnablesCoreMappingLoaderUnlessDisabled() throws Exception {
+        String key = "chronicle.core.useCoreMappingLoader";
+        String prevKey = System.clearProperty(key);
+        String prevEa = System.clearProperty("chronicle.ea");
+        try {
+            assertTrue(!OS.defaultUseCoreMappingLoader());
+            System.setProperty("chronicle.ea", "true");
+            assertTrue(OS.defaultUseCoreMappingLoader());
+            System.setProperty(key, "false");
+            assertTrue(!OS.defaultUseCoreMappingLoader());
+        } finally {
+            if (prevKey == null) System.clearProperty(key);
+            else System.setProperty(key, prevKey);
+            if (prevEa == null) System.clearProperty("chronicle.ea");
+            else System.setProperty("chronicle.ea", prevEa);
+        }
+        runChild("map", "ea");
+    }
+
     private void runChild(String phase, String property) throws Exception {
         Path directory = Files.createTempDirectory("native-mapping-loader-");
         Path data = directory.resolve("mapped.dat");
@@ -68,7 +88,9 @@ class NativeMappingClassLoaderTest extends CoreTestCommon {
             for (String argument : ManagementFactory.getRuntimeMXBean().getInputArguments())
                 if (argument.startsWith("--add-opens") || argument.startsWith("--add-exports"))
                     command.add(argument);
-            if (property != null)
+            if ("ea".equals(property))
+                command.add("-Dchronicle.ea=true");
+            else if (property != null)
                 command.add("-Dchronicle.core.useCoreMappingLoader=" + property);
             Collections.addAll(command, "-ea", "-Dchronicle.analytics.disable=true", "-cp",
                     System.getProperty("java.class.path"), Child.class.getName(), phase, data.toString(),
@@ -101,8 +123,10 @@ class NativeMappingClassLoaderTest extends CoreTestCommon {
     public static class Child {
         public static void main(String[] args) throws Exception {
             System.out.println("STARTING " + args[0] + "; max heap=" + Runtime.getRuntime().maxMemory());
-            if ("unset".equals(args[2]))
+            if ("unset".equals(args[2])) {
                 System.clearProperty("chronicle.core.useCoreMappingLoader");
+                System.clearProperty("chronicle.ea");
+            }
             Thread thread = Thread.currentThread();
             ClassLoader original = thread.getContextClassLoader();
             List<String> delegated = new ArrayList<>();

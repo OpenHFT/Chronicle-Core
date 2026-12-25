@@ -2,6 +2,7 @@
 
 By default, native dispatcher lookup uses the calling thread's context class loader.
 On Java 20 and later, start the JVM with `-Dchronicle.core.useCoreMappingLoader=true`
+(or `-Dchronicle.ea=true` for Early Access, unless `-Dchronicle.core.useCoreMappingLoader=false`)
 to resolve dispatchers through Core's defining loader. This allows the first map or
 unmap on a thread with no context loader. The property is read when `OS` initialises.
 CORE-105 schedules the switch to Core's defining loader by default for 2027.x.
