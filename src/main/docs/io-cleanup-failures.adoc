@@ -1,0 +1,13 @@
+= I/O cleanup failure contracts
+:sectnums:
+:lang: en-GB
+
+`IOTools.readAsBytes` closes the supplied input on success or failure.
+File reads can return fewer bytes than requested, and `available()` is only an initial size hint.
+The file path reads to EOF, handling short reads, files that grow past the initial hint, and files that reach EOF earlier than expected.
+
+If gzip initialisation fails, that original failure is rethrown after closing the input.
+A checked or unchecked close failure is attached as a suppressed exception, except when it is the same throwable instance.
+
+`Closeable.closeQuietly` logs a failed HTTP disconnect and continues closing later resources, as it already does for other closeable resources.
+`CleanupFailureTest` and `FileReadToEofTest` cover short reads, EOF handling, setup/read failures and disconnect failure cleanup.
