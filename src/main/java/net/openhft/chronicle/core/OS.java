@@ -44,6 +44,12 @@ public final class OS {
     public static final Exception TIME_LIMIT = new TimeLimitExceededException();
     public static final int SAFE_PAGE_SIZE = 64 << 10;
     static final String SUN_NIO_CH_FILE_DISPATCHER_IMPL = "sun.nio.ch.FileDispatcherImpl";
+    // Early-access fix (CORE-105): enabled by -Dchronicle.ea=true unless -Dchronicle.core.useCoreMappingLoader=false.
+    private static final boolean USE_CORE_MAPPING_LOADER = defaultUseCoreMappingLoader();
+
+    static boolean defaultUseCoreMappingLoader() {
+        return Jvm.getBoolean("chronicle.core.useCoreMappingLoader", Jvm.getBoolean("chronicle.ea"));
+    }
     static final ClassLocal<MethodHandle> MAP0_MH = ClassLocal.withInitial(c -> {
         try {
             Method map0;
@@ -89,8 +95,15 @@ public final class OS {
     }
 
     private static Class<?> findClass(String name) {
+        return findClass(name, USE_CORE_MAPPING_LOADER);
+    }
+
+    static Class<?> findClass(String name, boolean useCoreMappingLoader) {
         try {
-            return Thread.currentThread().getContextClassLoader().loadClass(name);
+            ClassLoader loader = useCoreMappingLoader ? null : Thread.currentThread().getContextClassLoader();
+            if (loader == null)
+                return Class.forName(name, false, OS.class.getClassLoader());
+            return loader.loadClass(name);
         } catch (ClassNotFoundException e) {
             throw new IllegalStateException("Not found: " + name, e);
         }
